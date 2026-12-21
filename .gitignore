@@ -1,0 +1,13 @@
+# local scratch
+.work/
+.venv/
+
+# python caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# editors / OS
+.DS_Store
+*.swp
