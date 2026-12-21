@@ -230,7 +230,7 @@ def run_scan(backtest: bool = False) -> dict:
     wl = pd.DataFrame(wl)
     if wl.empty:
         raise RuntimeError("screener returned no symbols")
-    wl = wl.sort_values(["combined_score", "turnover"], ascending=[False, False]).reset_index(drop=True)
+    wl = wl.sort_values(["combined_score", "flow_score", "turnover"], ascending=[False, False, False]).reset_index(drop=True)
     wl.insert(0, "rank", range(1, len(wl) + 1))
 
     date_label = str(end)
@@ -265,6 +265,7 @@ def run_scan(backtest: bool = False) -> dict:
     bt = read_json(BACKTEST_FILE)
     if bt:
         meta["backtest"] = bt.get("summary", {})
+        write_json(DASH_DATA / "backtest.json", bt)
     write_json(DASH_DATA / "meta.json", {**meta, "backtest_available": bool(bt)}, indent=1)
 
     return {"meta": meta, "rows": wl.to_dict(orient="records"), "details": details}

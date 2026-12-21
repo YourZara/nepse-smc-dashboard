@@ -97,22 +97,25 @@ def rebuild_candle_day(day: str) -> pd.DataFrame | None:
     if got is None:
         return None
     try:
-        candles = candles_from_file(dest)
+        try:
+            candles = candles_from_file(dest)
+        except Exception as exc:
+            _log(f"  ! {day}: candle build failed: {exc}")
+            return None
+        # NEPSE-specific profile from the raw contracts (small, kept 60 days).
+        try:
+            raw = pd.read_csv(dest, usecols=["contractQuantity"], dtype={"contractQuantity": float})
+        except Exception:
+            raw = None
+        if raw is not None and not raw.empty:
+            from .signals import trade_size_profile
+
+            prof = trade_size_profile(raw)
+            write_json(PROFILES_DIR / f"{day}.json", prof)
     finally:
         dest.unlink(missing_ok=True)
     if candles is None or candles.empty:
         return None
-
-    # NEPSE-specific profile from the raw contracts (small, kept 60 days).
-    try:
-        raw = pd.read_csv(dest, usecols=["contractQuantity"], dtype={"contractQuantity": float})
-    except Exception:
-        raw = None
-    if raw is not None and not raw.empty:
-        from .signals import trade_size_profile
-
-        prof = trade_size_profile(raw.rename(columns={"contractQuantity": "contractQuantity"}))
-        write_json(PROFILES_DIR / f"{day}.json", prof)
     return candles
 
 
@@ -153,6 +156,22 @@ def ingest(
         st["floorsheet"] = {}
     if not store.candle_days():
         bootstrapped = bootstrap_from_cache()
+        if bootstrapped:
+            # The archive's candle cache was built from its `smc` branch (which
+            # predates the 10 repaired floorsheets on `main`). Record those
+            # shas so only days that actually changed get re-downloaded.
+            try:
+                smc_fs = archive_index("smc")["floorsheet"]
+            except Exception as exc:
+                smc_fs = {}
+                _log(f"bootstrap: could not read smc branch shas ({exc}); rebuilding all days would be slow")
+            seeded = 0
+            for day in store.candle_days():
+                if day in smc_fs:
+                    st["floorsheet"][day] = smc_fs[day]
+                    seeded += 1
+            if seeded:
+                _log(f"bootstrap: seeded {seeded} unchanged day shas from smc branch")
 
     known_fs = st["floorsheet"]
     known_sm = st["summary"]

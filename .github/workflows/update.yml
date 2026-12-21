@@ -1,0 +1,82 @@
+name: Update NEPSE SMC data
+
+on:
+  schedule:
+    # 17:00 UTC = 22:45 NPT - after the archive's last scrape window (15:51 UTC)
+    - cron: '0 17 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      backtest:
+        description: 'Recompute the score backtest'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-smc-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SMC_CREDIT: '0'
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run pipeline (ingest + scan)
+        shell: bash
+        run: |
+          if [ "${{ inputs.backtest }}" = "true" ]; then
+            python -m pipeline.daily --backtest
+          else
+            python -m pipeline.daily --no-backtest
+          fi
+
+      - name: Self-heal missing archive days
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::ARCHIVE_TOKEN secret not set - skipping archive self-heal dispatch"
+          else
+            python -m pipeline.selfheal
+          fi
+
+      - name: Commit pipeline data
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pipeline/data
+          if git diff --cached --quiet; then
+            echo "No pipeline data changes to commit"
+          else
+            git commit -m "data: update SMC pipeline data ($(TZ=Asia/Kathmandu date +%F))"
+            git push
+          fi
+
+      - name: Upload dashboard data artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-data
+          path: dashboard/data
+          if-no-files-found: warn
+          retention-days: 14

@@ -21,8 +21,6 @@ import pandas as pd
 
 from .common import (
     CANDLES_DIR,
-    DATA,
-    FLOORSHEET_SHA,
     STATE_FILE,
     SUMMARY_DIR,
     SUMMARY_KEEP_DAYS,
@@ -96,7 +94,13 @@ def load_all_candles(days: list[str] | None = None) -> pd.DataFrame:
         return pd.DataFrame(columns=CANDLE_COLUMNS)
     out = pd.concat(frames, ignore_index=True)
     out["close_exact"] = out["close_exact"].astype(bool)
-    return out.sort_values(["symbol", "date"]).reset_index(drop=True)
+    out = out.sort_values(["symbol", "date"]).reset_index(drop=True)
+    # Matches nepse_smc.candles.build_candles: backfilled days have no open, so
+    # use the previous close (first bar falls back to its VWAP).
+    if out["open"].isna().any():
+        prev_close = out.groupby("symbol", sort=False)["close"].shift(1)
+        out["open"] = out["open"].fillna(prev_close).fillna(out["vwap"])
+    return out
 
 
 # --------------------------------------------------------------------------- summary

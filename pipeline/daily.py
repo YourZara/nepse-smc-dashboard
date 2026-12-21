@@ -49,6 +49,7 @@ def main(argv=None) -> int:
     ap.add_argument("--ingest-only", action="store_true")
     ap.add_argument("--no-ingest", action="store_true")
     ap.add_argument("--backtest", action="store_true", help="recompute score backtest")
+    ap.add_argument("--no-backtest", action="store_true", help="skip the backtest even if none exists yet")
     ap.add_argument("--max-floor", type=int, default=None, help="cap floorsheet downloads this run")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
@@ -84,7 +85,7 @@ def main(argv=None) -> int:
     print(f"scan: {meta['symbols']} symbols ranked for {meta['date']} "
           f"(flow window {meta['flow_start']} -> {meta['flow_end']}, {meta['flow_days']} days)")
 
-    if args.backtest or not BACKTEST_FILE.exists():
+    if args.backtest or (not args.no_backtest and not BACKTEST_FILE.exists()):
         from .backtest import compute_backtest
 
         bt = compute_backtest()
