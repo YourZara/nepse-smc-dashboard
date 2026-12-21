@@ -83,15 +83,29 @@ scraper misses a day.
 - Source data is © Nepal Stock Exchange Limited, retrieved from its public
   floorsheet and the archive; see `credit.md` and `NOTICE.md`.
 
-## Roadmap
+## Roadmap / state (as of 2026-12-21)
 
+- [x] Pipeline + GitHub Actions workflow (`update.yml`): bootstraps from the
+      archive candle cache, rebuilds repaired/new floorsheet days, fetches the
+      60-day Summary window, runs the scan, commits `pipeline/data`, and uploads
+      `dashboard/data` as the `dashboard-data` artifact.
+- [x] First cloud run passed on 2026-12-21: 447 candle days (446 from cache +
+      10 repaired days rebuilt from `main` + 2026-12-21), 60 Summary days,
+      307 symbols ranked for 2026-12-21. Scheduled Mon-Fri 17:00 UTC.
 - [ ] `dashboard/index.html`: sortable/filterable watchlist, symbol detail
       (candles + levels + broker table), market/turnover banner, backtest tab,
       rolling 60 days + downloadable full CSV. No CDN dependencies.
-- [ ] `.github/workflows/daily.yml`: scheduled ingest + scan + Pages deploy,
-      loud staleness failure, self-heal dispatch for missing archive days.
-- [ ] First full run and verification against `nepse_smc` CLI output.
-- [ ] Enable Pages deployment and share the URL.
+- [ ] Add Pages deploy step (`actions/deploy-pages`) to `update.yml` once
+      `index.html` exists; Pages is already enabled (source: GitHub Actions).
+- [ ] Run backtest (`workflow_dispatch` with `backtest=true` or
+      `python -m pipeline.daily --backtest`); verify against `nepse_smc` CLI.
+- [ ] Optional: add `ARCHIVE_TOKEN` secret (PAT with workflow scope on the
+      archive repo) so `pipeline/selfheal.py` can dispatch `recover_date.yml`
+      when the archive scraper misses a day.
+
+Next-session note: `pipeline/data` is committed and current; `dashboard/data`
+is generated each run (download the latest `dashboard-data` artifact from the
+Actions run, or re-run the pipeline locally after cloning).
 
 ## Licence
 
