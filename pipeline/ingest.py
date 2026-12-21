@@ -55,6 +55,10 @@ def bootstrap_from_cache() -> int:
     if raw is None:
         _log("bootstrap: cache unavailable, will build from floorsheets instead")
         return 0
+    try:
+        raw = gzip.decompress(raw)
+    except OSError:
+        pass  # already plain CSV
     df = pd.read_csv(io.BytesIO(raw), dtype={"symbol": str})
     df["close_exact"] = df["close_exact"].astype(bool)
     n = 0
