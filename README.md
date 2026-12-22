@@ -11,6 +11,8 @@ and rebuilds a daily watchlist from broker-flow persistence and SMC structure,
 published as a static dashboard on GitHub Pages.
 
 - Live page: <https://yourzara.github.io/nepse-smc-dashboard/>
+- How to use every tab and feature: [`docs/howto.md`](docs/howto.md)
+- Remaining and optional work: [`docs/future.md`](docs/future.md)
 - Archive: <https://github.com/jagdishsah126/nepse-floorsheet-archive>
 - Screener logic: vendored from the archive's `smc` branch (commit `086ec64`),
   unmodified under `vendor/nepse_smc/`.
@@ -33,9 +35,12 @@ For each trading day the pipeline:
      blocks, liquidity levels and retracement.
 4. Adds extras not in the CLI: previous day/week high-low (from the
    `smartmoneyconcepts.previous_high_low` API that the package exposes),
-   turnover participation regime, odd-lot/block share, cumulative broker
-   positions, first-seen brokers and structure event markers.
-5. Emits JSON/CSV for the dashboard and a rolling 60-day score backtest (rank
+   turnover participation regime, odd-lot/block share for rebuilt floorsheet
+   days (stored in `pipeline/data/profiles`, not yet shown in the UI),
+   cumulative broker positions, first-seen brokers and structure event markers.
+5. Excludes NEPSE **mutual fund schemes** from the watchlist, CSV, snapshots
+   and backtest (`pipeline/universe.py`); debentures and promoter shares remain.
+6. Emits JSON/CSV for the dashboard and a rolling 60-day score backtest (rank
    IC and top-decile forward returns) that is explicitly labelled as an
    in-sample heuristic check.
 
@@ -52,9 +57,11 @@ pipeline/              daily updater and dashboard-feed builder
   signals.py           extra SMC/NEPSE signals
   run.py               scoring + dashboard data feed
   backtest.py          rolling forward-return check of the score
+  universe.py          mutual fund exclusion list
   daily.py             CLI entry point + staleness exit code + self-heal hook
 vendor/nepse_smc/      vendored MIT toolkit from the archive's smc branch
 dashboard/             static site (index.html + generated data/)
+docs/                  how-to guide and future work
 .github/workflows/     GitHub Actions automation
 ```
 
@@ -75,8 +82,8 @@ scraper misses a day.
 
 ## Data caveats
 
-- 396 of the 446 archived days have no trade timestamps, so their candles use
-  `close = VWAP` and `open = previous close`. Only the last ~50 trading days
+- 402 of the 447 archived days have no trade timestamps, so their candles use
+  `close = VWAP` and `open = previous close`. Only the last ~45 trading days
   carry exact OHLC. Every screen row and chart marks this.
 - Broker summaries exist for the days in the rolling window (60 days are kept
   locally); 20 broker-attributed days are required for the flow score.
@@ -88,9 +95,10 @@ scraper misses a day.
 The single-file `dashboard/index.html` (inline CSS/JS, no CDN) reads the
 generated `dashboard/data/` feed:
 
-- **Watchlist**: searchable, sortable, filterable table of all screened symbols
-  with score, structure, top accumulator, concentration, turnover and flags;
-  pagination; full `watchlist.csv` download plus filtered CSV export.
+- **Watchlist**: searchable, sortable, filterable table of all screened stocks
+  (mutual fund schemes are excluded; 300 stocks on 2026-12-21) with score,
+  structure, top accumulator, concentration, turnover and flags; pagination;
+  full `watchlist.csv` download plus filtered CSV export.
 - **Symbol drawer**: SVG candlestick chart (proxy vs exact-only toggle) with
   PDH/PDL/PWH/PWL, FVG/OB, liquidity and structure levels and BOS/CHoCH markers;
   signal snapshot; cumulative broker buy/sell tables; new brokers.
@@ -110,20 +118,21 @@ generated `dashboard/data/` feed:
       to GitHub Pages (`actions/deploy-pages`).
 - [x] First cloud run passed on 2026-12-21: 447 candle days (446 from cache +
       10 repaired days rebuilt from `main` + 2026-12-21), 60 Summary days,
-      307 symbols ranked for 2026-12-21. Scheduled Mon-Fri 17:00 UTC.
+      307 symbols ranked for 2026-12-21. Scheduled Mon-Fri 17:00 UTC. From
+      2026-12-22 mutual fund schemes are excluded (300 stocks ranked).
 - [x] `dashboard/index.html`: sortable/filterable watchlist, symbol detail
       (candles + levels + broker table), market/staleness banner, 60-day
       history, backtest tab, downloadable full CSV. No CDN dependencies.
 - [x] Pages deploy steps added to `update.yml`; Pages source is GitHub Actions.
 - [x] Backtest run and wired into the feed (`pipeline/data/backtest.json`):
-      11 scoring dates, 3,171 observations, mean rank IC 0.122 (9/11 dates
-      positive), top-decile forward 5-session return -0.33% vs -0.74% all —
+      11 scoring dates, 3,088 observations, mean rank IC 0.128 (10/11 dates
+      positive), top-decile forward 5-session return -0.29% vs -0.77% all —
       an in-sample sanity check, not a track record.
-- [x] Feed parity verified against the vendored `nepse_smc` screener: all 307
-      symbols and every `OUTPUT_COLUMNS` field match (rank order identical).
-- [ ] Optional: add `ARCHIVE_TOKEN` secret (PAT with workflow scope on the
-      archive repo) so `pipeline/selfheal.py` can dispatch `recover_date.yml`
-      when the archive scraper misses a day.
+- [x] Feed parity verified against the vendored `nepse_smc` screener: all 300
+      non-fund symbols and every `OUTPUT_COLUMNS` field match.
+- [ ] Remaining optional work tracked in [`docs/future.md`](docs/future.md)
+      (including `ARCHIVE_TOKEN` self-heal, holiday-aware staleness and
+      backtest refresh).
 
 `pipeline/data` is committed and current; `dashboard/data` is generated each
 run (download the latest `dashboard-data` artifact from the Actions run, or

@@ -33,6 +33,7 @@ from .signals import (
     structure_events,
     turnover_regime,
 )
+from .universe import MUTUAL_FUND_SYMBOLS, include_funds
 
 # --------------------------------------------------------------------------- helpers
 
@@ -197,6 +198,11 @@ def run_scan(backtest: bool = False) -> dict:
 
     flow = flow_summary(brokers)
     flow = flow[flow["turnover"] >= DEFAULT_MIN_TURNOVER].copy()
+    excluded_funds = []
+    if not include_funds():
+        flow["_sym"] = flow["stock_symbol"].astype(str).str.upper()
+        excluded_funds = sorted(set(flow["_sym"]) & MUTUAL_FUND_SYMBOLS)
+        flow = flow[~flow["_sym"].isin(MUTUAL_FUND_SYMBOLS)].drop(columns="_sym")
     c = candles[candles["date"] <= end].copy()
 
     # Pre-compute per-day broker momentum across winners only (needs summary days)
@@ -306,6 +312,8 @@ def run_scan(backtest: bool = False) -> dict:
         "window_dates": list(window_dates),
         "excluded_days": list(excluded),
         "symbols": len(wl),
+        "mutual_funds_excluded": excluded_funds,
+        "mutual_funds_excluded_count": len(excluded_funds),
         "min_turnover": DEFAULT_MIN_TURNOVER,
         "swing_length": DEFAULT_SWING_LENGTH,
         "exact_swing_length": DEFAULT_EXACT_SWING_LENGTH,

@@ -15,6 +15,7 @@ import pandas as pd
 from . import store
 from .common import SUMMARY_KEEP_DAYS, setup_vendor, now_utc
 from .signals import turnover_regime
+from .universe import MUTUAL_FUND_SYMBOLS
 
 BACKTEST_HORIZON = 5
 BACKTEST_STEP = 5
@@ -79,6 +80,7 @@ def compute_backtest(horizon: int = BACKTEST_HORIZON, step: int = BACKTEST_STEP,
             continue
         flow = flow_summary(b)
         flow = flow[flow["turnover"] >= DEFAULT_MIN_TURNOVER]
+        flow = flow[~flow["stock_symbol"].astype(str).str.upper().isin(MUTUAL_FUND_SYMBOLS)]
         sub = candles[candles["date"] <= d]
         # forward return per symbol from d close to fwd_day close
         px = candles[candles["date"].isin([d, fwd_day])][["symbol", "date", "close"]]

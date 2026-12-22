@@ -251,7 +251,8 @@
       <ul>
         <li><b>Previous day / week high-low</b> and whether today broke them.</li>
         <li><b>Participation regime</b>: today's turnover versus its trailing 20-session average (spike ≥2×, above average ≥1.25×, thin ≤0.6×).</li>
-        <li><b>Odd-lot / block share</b> of the latest floorsheet contracts (kept in the pipeline data, 60 days).</li>
+        <li><b>Odd-lot / block share</b> of the latest floorsheet contracts (profiles are stored for rebuilt floorsheet days; not yet charted).</li>
+        <li><b>Stock universe</b>: NEPSE mutual fund schemes are excluded from the watchlist, CSV, snapshots and backtest (the current list lives in <code>pipeline/universe.py</code>). Debentures and promoter shares remain because only mutual funds were excluded. Set <code>SMC_INCLUDE_FUNDS=1</code> for a debugging run that keeps them.</li>
         <li><b>Flags</b>: top-5 concentration ≥70%, single-day accumulator, turnover spike, new brokers, broken prior high/low, proxy close.</li>
       </ul>
       <h3>Honest data caveats</h3>
@@ -362,7 +363,7 @@ function renderBanner(){
     body = `Today's floorsheet has not been published yet. Data updates automatically after the archive's evening scrape.`;
   }else{
     head = `Data current through <b>${esc(m.date || "—")}</b>.`;
-    body = `Broker-flow window ${esc(m.flow_start || "—")} → ${esc(m.flow_end || "—")} (${m.flow_days ?? "–"} days) · ${m.symbols ?? "–"} symbols · exact OHLC on ${exactDays} of ${localDays} archived days.`;
+    body = `Broker-flow window ${esc(m.flow_start || "—")} → ${esc(m.flow_end || "—")} (${m.flow_days ?? "–"} days) · ${m.symbols ?? "–"} stocks · ${m.mutual_funds_excluded_count ?? 0} mutual funds excluded · exact OHLC on ${exactDays} of ${localDays} archived days.`;
   }
   $("#banner").className = "banner " + cls;
   $("#banner").innerHTML = `<span style="font-size:16px;line-height:1.2">${icon}</span><div><b>${head}</b> <span class="muted">${body}</span></div>`;

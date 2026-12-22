@@ -21,3 +21,25 @@ identical); local feed rendered in headless Firefox; workflow run 50955773473
 succeeded (ingest, scan, commit, artifact, Pages deploy); live URL
 <https://yourzara.github.io/nepse-smc-dashboard/> returns 200 for HTML and data
 endpoints with session 2026-12-21 and backtest available.
+
+## 2026-12-22 — Mutual fund exclusion + how-to and future docs
+
+| Date | Step | File | Purpose | Added | Removed |
+|------|------|------|---------|-------|---------|
+| 2026-12-22 | universe | pipeline/universe.py | Static set of 43 active NEPSE mutual fund schemes + filter helpers | +85 | -0 |
+| 2026-12-22 | feed | pipeline/run.py | Exclude mutual funds from the watchlist/CSV/snapshots; record excluded funds in meta | +8 | -0 |
+| 2026-12-22 | backtest | pipeline/backtest.py | Exclude mutual funds from the score backtest | +2 | -0 |
+| 2026-12-22 | data | pipeline/data/backtest.json | Refreshed backtest after exclusion (11 dates, 3,088 obs, IC 0.128) | +1 | -1 |
+| 2026-12-22 | data | pipeline/data/snapshots/2026-12-21.json | Snapshot reduced to 300 stocks | +1 | -1 |
+| 2026-12-22 | ui | dashboard/index.html | Banner excluded-funds count, method-tab notes, accurate odd-lot coverage | +3 | -2 |
+| 2026-12-22 | docs | docs/howto.md | End-to-end usage guide for every tab, feature, update flow and caveat | +262 | -0 |
+| 2026-12-22 | docs | docs/future.md | Prioritized future/optional work from the audit | +142 | -0 |
+| 2026-12-22 | docs | README.md | Link docs, document mutual-fund exclusion, refresh counts/backtest numbers | +25 | -16 |
+| 2026-12-22 | log | Journal.md | This entry | +16 | -0 |
+
+Verified: Python compile and JS syntax checks pass; watchlist is 300 rows with
+ranks 1..300 and none of the 43 mutual fund symbols; 7 funds were excluded
+(MMF1, NIBLGF, PRSF, PSF, RMF2, SEF, SIGS2) while NMBMF, SWMF, NFS, RURU,
+debentures and promoter shares remain; stale fund detail files removed; all
+300 rows match the vendored `nepse_smc` screener on every `OUTPUT_COLUMNS`
+field; `SMC_INCLUDE_FUNDS=1` override works.
