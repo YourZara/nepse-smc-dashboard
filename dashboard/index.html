@@ -1,0 +1,979 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEPSE SMC Dashboard</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#111821; --panel2:#0d141c; --line:#1f2b3a; --line2:#2b3b4f;
+    --text:#e6edf3; --muted:#8b98a9; --dim:#66758a;
+    --green:#3fb950; --red:#f85149; --amber:#d29922; --cyan:#58a6ff; --purple:#bc8cff;
+    --radius:10px; --shadow:0 12px 34px rgba(0,0,0,.35);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#13202e 0%,var(--bg) 55%) fixed;color:var(--text);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1600px;margin:0 auto;padding:16px 22px 70px}
+  .topbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 0 10px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:12px;min-width:260px}
+  .logo{width:38px;height:38px;border-radius:9px;background:linear-gradient(145deg,#1f6feb,#0d419d);display:grid;place-items:center;font-weight:800;letter-spacing:-.5px;box-shadow:0 0 24px rgba(31,111,235,.25)}
+  .brand h1{margin:0;font-size:19px;letter-spacing:.2px}
+  .brand .sub{color:var(--muted);font-size:12px}
+  .spacer{flex:1}
+  .badge{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--muted);background:var(--panel)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.warn{background:var(--amber);box-shadow:0 0 8px var(--amber)} .dot.bad{background:var(--red);box-shadow:0 0 8px var(--red)}
+  .banner{display:flex;align-items:flex-start;gap:11px;border:1px solid var(--line);background:linear-gradient(90deg,rgba(63,185,80,.10),transparent);border-radius:var(--radius);padding:11px 14px;margin:14px 0 4px;font-size:13px}
+  .banner.warn{background:linear-gradient(90deg,rgba(210,153,34,.12),transparent);border-color:rgba(210,153,34,.35)}
+  .banner.bad{background:linear-gradient(90deg,rgba(248,81,73,.13),transparent);border-color:rgba(248,81,73,.4)}
+  .banner b{color:var(--text)} .banner .muted{color:var(--muted)}
+  .tabs{position:sticky;top:0;z-index:30;display:flex;gap:6px;flex-wrap:wrap;padding:12px 0;background:rgba(11,15,20,.86);backdrop-filter:blur(9px);border-bottom:1px solid var(--line);margin-bottom:16px}
+  .tab{border:1px solid transparent;background:transparent;color:var(--muted);padding:8px 13px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+  .tab:hover{color:var(--text);background:var(--panel)}
+  .tab.active{color:var(--text);background:var(--panel);border-color:var(--line2)}
+  .view.hidden{display:none}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin:0 0 16px}
+  .stat{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px}
+  .stat .k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.7px}
+  .stat .v{font-size:20px;font-weight:750;margin-top:2px;font-family:var(--mono);letter-spacing:-.4px}
+  .stat .s{color:var(--muted);font-size:11px;margin-top:1px}
+  .panel{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .panel-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .panel-head h2{margin:0;font-size:15px}
+  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .controls .grow{flex:1;min-width:180px}
+  input,select,button{font:inherit;color:var(--text)}
+  input[type=search],input[type=number],select{background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:7px 9px;outline:none}
+  input[type=search]{width:100%}
+  input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(88,166,255,.12)}
+  .btn{background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:7px 11px;cursor:pointer;font-weight:600}
+  .btn:hover{border-color:var(--cyan);color:var(--text)}
+  .btn.primary{background:#1f6feb;border-color:#1f6feb}
+  .btn.primary:hover{background:#2b7cf0}
+  .btn.small{padding:5px 9px;font-size:12px}
+  .check{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;cursor:pointer;user-select:none}
+  .check input{accent-color:#1f6feb}
+  .muted{color:var(--muted)} .dim{color:var(--dim)} .num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .table-wrap{overflow:auto;max-height:72vh}
+  table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+  thead th{position:sticky;top:0;z-index:2;background:#0f1720;color:var(--muted);text-align:left;font-weight:650;font-size:11px;letter-spacing:.5px;text-transform:uppercase;padding:9px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;cursor:pointer;user-select:none}
+  thead th:hover{color:var(--text)}
+  thead th .arr{color:var(--cyan);font-size:10px;margin-left:3px}
+  tbody td{padding:9px 10px;border-bottom:1px solid rgba(31,43,58,.7);vertical-align:middle}
+  tbody tr{cursor:pointer}
+  tbody tr:hover td{background:rgba(88,166,255,.055)}
+  tbody tr:focus{outline:1px solid var(--cyan);outline-offset:-1px}
+  td.sym{font-weight:750;letter-spacing:.2px}
+  .sub{color:var(--dim);font-size:11px;margin-top:1px}
+  .score-pill{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:62px;padding:3px 8px 6px;border-radius:6px;background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:var(--c);font-family:var(--mono);font-weight:750;overflow:hidden}
+  .score-pill i{position:absolute;left:0;bottom:0;height:2px;background:var(--c);opacity:.9}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--line2);white-space:nowrap}
+  .pill.bull{color:var(--green);border-color:rgba(63,185,80,.4);background:rgba(63,185,80,.10)}
+  .pill.bear{color:var(--red);border-color:rgba(248,81,73,.4);background:rgba(248,81,73,.10)}
+  .pill.neutral{color:var(--muted);background:rgba(139,152,169,.08)}
+  .flag{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:700;border:1px solid var(--line2);color:var(--muted);background:var(--panel2);margin:1px 2px 1px 0;white-space:nowrap}
+  .flag.warn{color:var(--amber);border-color:rgba(210,153,34,.4);background:rgba(210,153,34,.09)}
+  .flag.bad{color:var(--red);border-color:rgba(248,81,73,.4);background:rgba(248,81,73,.09)}
+  .flag.good{color:var(--green);border-color:rgba(63,185,80,.4);background:rgba(63,185,80,.09)}
+  .flag.info{color:var(--cyan);border-color:rgba(88,166,255,.4);background:rgba(88,166,255,.09)}
+  .flag.purple{color:var(--purple);border-color:rgba(188,140,255,.4);background:rgba(188,140,255,.09)}
+  .pager{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  .pager .grow{flex:1}
+  .empty{padding:34px 16px;text-align:center;color:var(--muted)}
+  .loading{padding:40px 16px;text-align:center;color:var(--muted)}
+  .err{border:1px solid rgba(248,81,73,.45);background:rgba(248,81,73,.08);color:#ffb3ae;border-radius:var(--radius);padding:14px 16px;margin:10px 0}
+  .chart{position:relative;width:100%;min-height:300px}
+  .chart svg{display:block;width:100%;height:auto;overflow:visible}
+  .chart-tip{position:fixed;z-index:80;pointer-events:none;background:#0b121a;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:var(--shadow);min-width:170px;font-family:var(--mono);white-space:nowrap}
+  .chart-tip b{font-family:var(--sans);font-size:12px}
+  .chart-tip .row{display:flex;justify-content:space-between;gap:14px;color:var(--muted)}
+  .chart-tip .row span:last-child{color:var(--text)}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px;padding:6px 2px 0}
+  .legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:4px}
+  .chart-controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 0 10px;border-top:1px dashed var(--line)}
+  .chart-note{color:var(--dim);font-size:11px;margin-top:4px}
+  .detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0}
+  .kv{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .kv .k{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.6px}
+  .kv .v{font-family:var(--mono);font-weight:650;margin-top:2px;font-size:13px}
+  .section-title{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:20px 0 8px;border-bottom:1px solid var(--line);padding-bottom:6px}
+  .broker-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:760px){.broker-grid{grid-template-columns:1fr}}
+  .broker-table td,.broker-table th{padding:6px 8px;font-size:12px}
+  .broker-table th{position:static}
+  .qtybar{height:4px;border-radius:2px;background:var(--line2);margin-top:3px;overflow:hidden}
+  .qtybar i{display:block;height:100%}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{padding:2px 7px;border-radius:999px;border:1px solid var(--line2);font-size:11px;color:var(--muted);background:var(--panel2)}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:min(820px,100vw);background:linear-gradient(180deg,#0f1720,#0b1017);border-left:1px solid var(--line2);z-index:60;transform:translateX(102%);transition:transform .22s ease;display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.45)}
+  .drawer.open{transform:none}
+  .drawer-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0f1720;z-index:2}
+  .drawer-head .sym{font-size:20px;font-weight:800;letter-spacing:.2px}
+  .drawer-head .close{margin-left:auto}
+  .drawer-body{overflow:auto;padding:14px 18px 50px}
+  .overlay{position:fixed;inset:0;background:rgba(2,6,10,.62);z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
+  .overlay.open{opacity:1;pointer-events:auto}
+  .history-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:12px}
+  @media(max-width:1000px){.history-grid{grid-template-columns:1fr}}
+  .method h3{margin:20px 0 6px;font-size:14px;color:var(--cyan)}
+  .method p,.method li{color:#c7d1dd}
+  .method code{background:var(--panel2);border:1px solid var(--line);padding:1px 5px;border-radius:5px;font-family:var(--mono);font-size:12px}
+  .footer{color:var(--dim);font-size:12px;margin-top:26px;border-top:1px solid var(--line);padding-top:14px;display:flex;gap:14px;flex-wrap:wrap}
+  .hidden{display:none!important}
+  @media(max-width:900px){.hide-md{display:none}.wrap{padding:12px 12px 50px}.brand{min-width:0}}
+  @media(max-width:680px){.hide-sm{display:none}.stat .v{font-size:17px}.topbar{padding-top:10px}}
+  @media(max-width:1200px){.hide-lg{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">SMC</div>
+      <div>
+        <h1>NEPSE Smart Money</h1>
+        <div class="sub">Broker-flow + Smart Money Concepts screener</div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div id="head-status" class="badge"><span class="dot"></span><span>loading…</span></div>
+    <div class="badge" id="head-date">—</div>
+    <div class="badge" id="head-gen">—</div>
+  </header>
+
+  <div id="banner" class="banner"><span>Loading data…</span></div>
+
+  <nav class="tabs" aria-label="Views">
+    <button class="tab active" data-tab="watchlist">Watchlist</button>
+    <button class="tab" data-tab="history">History · 60d</button>
+    <button class="tab" data-tab="backtest">Backtest</button>
+    <button class="tab" data-tab="method">Method &amp; caveats</button>
+  </nav>
+
+  <main id="view-watchlist" class="view">
+    <div id="stats" class="stats"></div>
+    <section class="panel">
+      <div class="controls">
+        <div class="grow"><input id="q" type="search" placeholder="Search symbol, broker, tag…" autocomplete="off"></div>
+        <label class="check">Min score <input id="minscore" type="number" min="0" max="100" step="1" value="0" style="width:64px"></label>
+        <select id="structure" title="Structure filter">
+          <option value="all">All structure</option>
+          <option value="bullish">Bullish</option>
+          <option value="bearish">Bearish</option>
+          <option value="BOS">BOS</option>
+          <option value="CHoCH">CHoCH</option>
+        </select>
+        <select id="participation" title="Participation filter">
+          <option value="all">Any participation</option>
+          <option value="spike">Spike (≥2×)</option>
+          <option value="above_average">Above average</option>
+          <option value="normal">Normal</option>
+          <option value="thin">Thin</option>
+        </select>
+        <select id="minturnover" title="Minimum 20-day broker turnover">
+          <option value="0">Any turnover</option>
+          <option value="10000000">≥ 10M</option>
+          <option value="50000000">≥ 50M</option>
+          <option value="100000000">≥ 100M</option>
+          <option value="500000000">≥ 500M</option>
+        </select>
+        <label class="check"><input id="exactonly" type="checkbox"> Exact close only</label>
+        <button id="reset" class="btn small">Reset</button>
+        <a class="btn small" href="data/watchlist.csv" download>Full CSV</a>
+        <button id="export" class="btn small">Export filtered</button>
+      </div>
+      <div class="table-wrap">
+        <table id="wl-table">
+          <thead><tr id="wl-head"></tr></thead>
+          <tbody id="wl-body"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span id="result-count">—</span>
+        <span class="grow"></span>
+        <label class="check">Rows <select id="pagesize"><option>50</option><option>100</option><option>250</option><option value="10000">All</option></select></label>
+        <button class="btn small" id="prev">‹ Prev</button>
+        <span id="page-info">—</span>
+        <button class="btn small" id="next">Next ›</button>
+      </div>
+    </section>
+    <div class="footer">
+      <span>Data © NEPSE via <a href="https://github.com/jagdishsah126/nepse-floorsheet-archive" target="_blank" rel="noopener">nepse-floorsheet-archive</a>.</span>
+      <span>Screener code MIT · <a href="https://github.com/YourZara/nepse-smc-dashboard" target="_blank" rel="noopener">source</a></span>
+      <span><b>Not investment advice.</b></span>
+    </div>
+  </main>
+
+  <section id="view-history" class="view hidden">
+    <div id="history-stats" class="stats"></div>
+    <div class="history-grid">
+      <section class="panel">
+        <div class="panel-head"><h2>Turnover &amp; breadth</h2><span class="muted" style="font-size:12px">last 60 trading days</span></div>
+        <div style="padding:10px 12px 14px">
+          <div id="history-chart" class="chart"></div>
+          <div class="legend"><span><i style="background:#58a6ff"></i>Turnover (NPR bn)</span><span><i style="background:#3fb950"></i>Advancers share</span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Score history</h2></div>
+        <div style="padding:14px" id="snapshot-note" class="muted"></div>
+      </section>
+    </div>
+    <section class="panel" style="margin-top:12px">
+      <div class="panel-head"><h2>Daily market history</h2><span class="muted" style="font-size:12px">latest 20 sessions</span></div>
+      <div class="table-wrap" style="max-height:52vh">
+        <table>
+          <thead><tr><th>Date</th><th class="num">Turnover</th><th class="num">Symbols</th><th class="num">Adv / Dec</th><th class="num">Median ret</th><th class="num">Top-5 share</th><th class="num">Exact closes</th></tr></thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section id="view-backtest" class="view hidden">
+    <div id="backtest-content"><div class="loading">Loading backtest…</div></div>
+  </section>
+
+  <section id="view-method" class="view hidden method">
+    <section class="panel" style="padding:18px 20px">
+      <h2 style="margin:0 0 6px">How the screen is built</h2>
+      <p class="muted" style="margin-top:0">Two independent lenses, combined into one 0–100 score. All computation happens in the Python pipeline; this page is a static viewer.</p>
+      <h3>1. Broker flow — 60% of the score</h3>
+      <p>Using the last <b>20 broker-attributed trading days</b> from the archive's per-broker Summary files, each scrip gets an accumulation score from persistent buyers versus persistent sellers. A broker counts as persistent when it trades the scrip on enough days relative to its activity. The screen also reports the top accumulator/distributor, top-5 broker turnover concentration, active broker count, and cumulative broker positions over the loaded 60-day summary window.</p>
+      <h3>2. SMC structure — 40% of the score</h3>
+      <p>Daily candles are rebuilt from the raw floorsheets. Swings, BOS/CHoCH, fair value gaps, order blocks, liquidity levels and retracements come from the MIT-licensed <a href="https://github.com/joshyattridge/smart-money-concepts" target="_blank" rel="noopener">smartmoneyconcepts</a> library (vendored toolkit from the archive's <code>smc</code> branch). Two views are computed: a long <b>proxy</b> series (swing length 10) and an <b>exact-OHLC</b> series (swing length 5) that only exists for days scraped live with trade timestamps.</p>
+      <h3>3. Extras</h3>
+      <ul>
+        <li><b>Previous day / week high-low</b> and whether today broke them.</li>
+        <li><b>Participation regime</b>: today's turnover versus its trailing 20-session average (spike ≥2×, above average ≥1.25×, thin ≤0.6×).</li>
+        <li><b>Odd-lot / block share</b> of the latest floorsheet contracts (kept in the pipeline data, 60 days).</li>
+        <li><b>Flags</b>: top-5 concentration ≥70%, single-day accumulator, turnover spike, new brokers, broken prior high/low, proxy close.</li>
+      </ul>
+      <h3>Honest data caveats</h3>
+      <ul>
+        <li>The archive backfilled 2025 and part of 2026 from a mirror that has <b>no trade timestamps</b>. For those days the candle open is the previous close and the close is VWAP (<code>close_exact = false</code>). Only the most recent ~45–50 sessions have exact OHLC. The table and charts mark proxy data, and every chart can switch to exact bars only.</li>
+        <li>The broker-flow window needs 20 days of real broker attribution; days whose Summary has only an “unknown broker” row are skipped and listed in the metadata.</li>
+        <li>The score is a <b>heuristic</b>, not a validated alpha model. The backtest tab is an in-sample check with overlapping 5-day horizons and proxy closes for most of the sample. Treat it as a sanity check, not proof.</li>
+        <li>Nothing here is investment advice. Prices can be wrong; verify against NEPSE before acting.</li>
+      </ul>
+      <h3>Data &amp; attribution</h3>
+      <p>Market data © Nepal Stock Exchange Limited, retrieved from the public floorsheet and the <a href="https://github.com/jagdishsah126/nepse-floorsheet-archive" target="_blank" rel="noopener">nepse-floorsheet-archive</a>. Code in this repository is MIT; the vendored <code>nepse_smc</code> toolkit is MIT © Jagdish Sah; <code>smartmoneyconcepts</code> is MIT © Josh Yattridge. See <code>credit.md</code> and <code>NOTICE.md</code> in the repository.</p>
+    </section>
+  </section>
+</div>
+
+<div id="overlay" class="overlay"></div>
+<aside id="drawer" class="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <div class="sym" id="drawer-sym">—</div>
+      <div class="sub" id="drawer-sub"></div>
+    </div>
+    <button class="btn close" id="drawer-close" aria-label="Close">✕ Close</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+<div id="chart-tip" class="chart-tip hidden"></div>
+
+<script>
+"use strict";
+const $ = (s, el=document) => el.querySelector(s);
+const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isNum = v => v !== null && v !== undefined && v !== "" && !Number.isNaN(Number(v));
+const fmt = (v, d=2) => isNum(v) ? Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}) : "–";
+const fmtInt = v => isNum(v) ? Math.round(Number(v)).toLocaleString("en-US") : "–";
+const money = v => { if(!isNum(v)) return "–"; const n=Number(v), a=Math.abs(n); if(a>=1e9) return (n/1e9).toFixed(2)+"B"; if(a>=1e6) return (n/1e6).toFixed(2)+"M"; if(a>=1e3) return (n/1e3).toFixed(1)+"K"; return n.toFixed(0); };
+const pct = (v,d=1) => isNum(v) ? Number(v).toFixed(d)+"%" : "–";
+const dateShort = s => { const d = new Date(String(s)+"T00:00:00"); return isNaN(d) ? String(s) : d.toLocaleDateString("en-GB",{day:"2-digit",month:"short"}); };
+const safeSym = s => String(s ?? "").replace(/[^A-Za-z0-9_-]/g, "_");
+const scoreColor = s => { const v = Math.max(0,Math.min(100,Number(s)||0)); return `hsl(${Math.round(v*1.2)} 62% 47%)`; };
+
+const state = {
+  meta:null, rows:[], filtered:[], history:[], tab:"watchlist",
+  sort:{key:"rank",dir:1}, page:1, pageSize:50,
+  filters:{q:"",minScore:0,structure:"all",participation:"all",exact:false,minTurnover:0},
+  detailRow:null, detail:null, chartExact:false, showSMC:true, showPrev:true,
+  backtest:undefined
+};
+
+async function getJSON(url){
+  const r = await fetch(url, {cache:"no-store"});
+  if(!r.ok) throw new Error(`${r.status} ${r.statusText} — ${url}`);
+  return r.json();
+}
+
+function showError(err){
+  $("#banner").className = "banner bad";
+  $("#banner").innerHTML = `<span>⚠</span><div><b>Could not load dashboard data.</b><div class="muted">${esc(err.message||err)}. If you opened the file directly, serve the folder over HTTP (e.g. <code>python -m http.server</code>).</div></div>`;
+}
+
+/* ------------------------------------------------------------------ boot */
+async function boot(){
+  bindUI();
+  try{
+    const [meta, wl, hist] = await Promise.all([
+      getJSON("data/meta.json"),
+      getJSON("data/watchlist.json"),
+      getJSON("data/history.json").catch(() => ({days:[]}))
+    ]);
+    state.meta = meta;
+    state.rows = wl.rows || [];
+    state.history = hist.days || [];
+    renderHeader();
+    renderBanner();
+    renderStats();
+    applyFilters(true);
+    renderHistory();
+    routeFromHash(true);
+    if(meta.backtest_available) getJSON("data/backtest.json").then(bt => { state.backtest = bt; if(state.tab==="backtest") renderBacktest(); }).catch(()=>{});
+  }catch(e){ showError(e); }
+}
+
+function renderHeader(){
+  const m = state.meta || {};
+  const st = m.staleness || {};
+  const stale = !!st.stale;
+  const behind = Number(st.weekdays_behind || 0);
+  const cls = stale ? "bad" : (behind > 0 ? "warn" : "");
+  const label = stale ? "STALE" : (behind > 0 ? "AWAITING SESSION" : "CURRENT");
+  $("#head-status").innerHTML = `<span class="dot ${cls}"></span><span>${label}</span>`;
+  $("#head-date").textContent = m.date ? `Session ${m.date}` : "—";
+  $("#head-gen").textContent = m.generated_npt ? `Generated ${m.generated_npt} NPT` : "—";
+}
+
+function renderBanner(){
+  const m = state.meta || {}, st = m.staleness || {};
+  const behind = Number(st.weekdays_behind || 0);
+  const exactDays = m.exact_days ?? 0, localDays = m.local_days ?? 0;
+  let cls = "", icon = "●", head = "", body = "";
+  if(st.stale){
+    cls = "bad"; icon = "⚠";
+    head = `Data is stale — latest archived session is <b>${esc(st.latest_local_day || m.date || "unknown")}</b>.`;
+    body = `That is ${behind} weekdays behind ${esc(st.today_npt || "today")}. The archive scraper may have missed a run; the page is showing the last data available.`;
+  }else if(behind > 0){
+    cls = "warn"; icon = "◷";
+    head = `Latest archived session is <b>${esc(m.date || "—")}</b>; today is ${esc(st.today_npt || "—")}.`;
+    body = `Today's floorsheet has not been published yet. Data updates automatically after the archive's evening scrape.`;
+  }else{
+    head = `Data current through <b>${esc(m.date || "—")}</b>.`;
+    body = `Broker-flow window ${esc(m.flow_start || "—")} → ${esc(m.flow_end || "—")} (${m.flow_days ?? "–"} days) · ${m.symbols ?? "–"} symbols · exact OHLC on ${exactDays} of ${localDays} archived days.`;
+  }
+  $("#banner").className = "banner " + cls;
+  $("#banner").innerHTML = `<span style="font-size:16px;line-height:1.2">${icon}</span><div><b>${head}</b> <span class="muted">${body}</span></div>`;
+}
+
+function latestHistory(){
+  return state.history.length ? state.history[state.history.length-1] : {};
+}
+function renderStats(){
+  const rows = state.rows;
+  const m = state.meta || {};
+  const top = rows.length ? rows[0] : null;
+  const avg = rows.length ? rows.reduce((a,r)=>a+(Number(r.combined_score)||0),0)/rows.length : null;
+  const h = latestHistory();
+  const adv = Number(h.advancers||0), dec = Number(h.decliners||0);
+  const breadth = adv+dec ? 100*adv/(adv+dec) : null;
+  const avg20 = state.history.slice(-20);
+  const avgTurn = avg20.length ? avg20.reduce((a,d)=>a+(Number(d.turnover_bn)||0),0)/avg20.length : null;
+  $("#stats").innerHTML = `
+    <div class="stat"><div class="k">Screened</div><div class="v">${rows.length}</div><div class="s">symbols pass min turnover</div></div>
+    <div class="stat"><div class="k">Average score</div><div class="v" style="color:${scoreColor(avg)}">${fmt(avg,1)}</div><div class="s">combined, 0–100</div></div>
+    <div class="stat"><div class="k">Top score</div><div class="v" style="color:${top?scoreColor(top.combined_score):"inherit"}">${top?fmt(top.combined_score,1):"–"}</div><div class="s">${top?esc(top.symbol):"–"}</div></div>
+    <div class="stat"><div class="k">Market breadth</div><div class="v" style="color:${breadth>=50?"var(--green)":"var(--red)"}">${breadth==null?"–":pct(breadth,0)}</div><div class="s">${adv} adv · ${dec} dec</div></div>
+    <div class="stat"><div class="k">Session turnover</div><div class="v">${h.turnover_bn==null?"–":fmt(h.turnover_bn,2)+"B"}</div><div class="s">20d avg ${avgTurn==null?"–":fmt(avgTurn,2)+"B"}</div></div>
+    <div class="stat"><div class="k">Exact OHLC</div><div class="v">${m.exact_days??"–"}<span style="font-size:12px;color:var(--muted)"> / ${m.local_days??"–"}</span></div><div class="s">days with true open/close</div></div>`;
+}
+
+/* --------------------------------------------------------------- table */
+const COLUMNS = [
+  {key:"rank", label:"#", cls:"num hide-sm"},
+  {key:"symbol", label:"Symbol"},
+  {key:"close", label:"Close", cls:"num"},
+  {key:"combined_score", label:"Score", cls:"num"},
+  {key:"flow_score", label:"Flow", cls:"num hide-sm"},
+  {key:"smc_score", label:"SMC", cls:"num hide-sm"},
+  {key:"structure", label:"Structure", cls:"hide-md"},
+  {key:"exact_structure", label:"Exact structure", cls:"hide-lg"},
+  {key:"top_accumulator", label:"Top accumulator", cls:"hide-md"},
+  {key:"top5_turnover_share_pct", label:"Top-5", cls:"num hide-md"},
+  {key:"turnover", label:"20d turnover", cls:"num hide-sm"},
+  {key:"flags", label:"Flags", cls:"hide-sm"}
+];
+
+function renderHead(){
+  const h = $("#wl-head");
+  h.innerHTML = COLUMNS.map(c => {
+    const arrow = state.sort.key===c.key ? `<span class="arr">${state.sort.dir>0?"▲":"▼"}</span>` : "";
+    return `<th data-key="${c.key}" class="${c.cls||""}">${esc(c.label)}${arrow}</th>`;
+  }).join("");
+  $$("#wl-head th").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.key;
+    if(state.sort.key===k) state.sort.dir *= -1; else { state.sort.key = k; state.sort.dir = k==="rank"||k==="symbol" ? 1 : -1; }
+    applyFilters(false);
+  }));
+}
+
+function sortValue(r,k){
+  const v = r[k];
+  if(k==="symbol"||k==="structure"||k==="exact_structure"||k==="top_accumulator"||k==="flags"){
+    return v==null ? "" : String(v).toLowerCase();
+  }
+  return isNum(v) ? Number(v) : -Infinity;
+}
+
+function applyFilters(resetPage=true){
+  const f = state.filters;
+  const q = f.q.trim().toLowerCase();
+  let out = state.rows.filter(r => {
+    if(q){
+      const hay = `${r.symbol} ${r.tags||""} ${r.top_accumulator||""} ${r.top_distributor||""} ${r.structure||""}`.toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    if(isNum(f.minScore) && Number(r.combined_score||0) < Number(f.minScore)) return false;
+    if(f.structure !== "all"){
+      const s = String(r.structure||"");
+      if(f.structure==="bullish" && !s.includes("bullish")) return false;
+      if(f.structure==="bearish" && !s.includes("bearish")) return false;
+      if((f.structure==="BOS"||f.structure==="CHoCH") && !s.includes(f.structure)) return false;
+    }
+    if(f.participation !== "all" && r.participation !== f.participation) return false;
+    if(f.exact && !r.close_exact) return false;
+    if(f.minTurnover && Number(r.turnover||0) < Number(f.minTurnover)) return false;
+    return true;
+  });
+  const k = state.sort.key, dir = state.sort.dir;
+  out.sort((a,b) => {
+    const va = sortValue(a,k), vb = sortValue(b,k);
+    if(typeof va === "string" || typeof vb === "string"){
+      return dir * String(va).localeCompare(String(vb));
+    }
+    return dir * (va - vb);
+  });
+  state.filtered = out;
+  if(resetPage) state.page = 1;
+  renderHead();
+  renderTable();
+}
+
+function flagMeta(f){
+  return {
+    concentrated:{t:"Concentration",icon:"⚠",cls:"warn",tip:"Top-5 brokers ≥70% of turnover"},
+    single_day_accumulator:{t:"1-day acc",icon:"◔",cls:"warn",tip:"Top accumulator traded on only one day"},
+    turnover_spike:{t:"Volume spike",icon:"↯",cls:"info",tip:"Turnover ≥2× trailing 20-day average"},
+    new_brokers:{t:"New brokers",icon:"+",cls:"purple",tip:"A broker appeared in the last 3 sessions"},
+    broke_prev_high:{t:"Broke PDH",icon:"↑",cls:"good",tip:"Broke previous day high"},
+    broke_prev_low:{t:"Broke PDL",icon:"↓",cls:"bad",tip:"Broke previous day low"},
+    proxy_close:{t:"Proxy",icon:"≈",cls:"",tip:"Close is VWAP (no trade timestamps)"}
+  }[f] || {t:f,icon:"",cls:"",tip:f};
+}
+function flagsHtml(flags, max=3){
+  const list = String(flags||"").split(",").filter(Boolean);
+  if(!list.length) return `<span class="dim">–</span>`;
+  const show = list.slice(0,max), rest = list.length - show.length;
+  return show.map(f => { const m=flagMeta(f); return `<span class="flag ${m.cls}" title="${esc(m.tip)}">${m.icon} ${esc(m.t)}</span>`; }).join("") + (rest>0?`<span class="flag">+${rest}</span>`:"");
+}
+
+function structurePill(s){
+  if(!s) return `<span class="dim">–</span>`;
+  const cls = s.includes("bullish") ? "bull" : s.includes("bearish") ? "bear" : "neutral";
+  return `<span class="pill ${cls}">${esc(s)}</span>`;
+}
+
+function renderTable(){
+  const n = state.filtered.length;
+  const size = state.pageSize;
+  const pages = Math.max(1, Math.ceil(n/size));
+  if(state.page > pages) state.page = pages;
+  const start = (state.page-1)*size;
+  const rows = state.filtered.slice(start, start+size);
+  $("#result-count").textContent = `${n.toLocaleString()} result${n===1?"":"s"} · ${state.rows.length.toLocaleString()} loaded`;
+  $("#page-info").textContent = `Page ${state.page} / ${pages}`;
+  $("#prev").disabled = state.page <= 1;
+  $("#next").disabled = state.page >= pages;
+  if(!rows.length){
+    $("#wl-body").innerHTML = `<tr><td colspan="${COLUMNS.length}"><div class="empty">No symbols match the filters.</div></td></tr>`;
+    return;
+  }
+  $("#wl-body").innerHTML = rows.map(r => {
+    const score = Number(r.combined_score)||0;
+    const conc = Number(r.top5_turnover_share_pct)||0;
+    return `<tr data-sym="${esc(r.symbol)}" tabindex="0">
+      <td class="num hide-sm muted">${r.rank ?? ""}</td>
+      <td class="sym">${esc(r.symbol)}<div class="sub">${esc(r.participation||"")}${r.close_exact===false?" · proxy":""}</div></td>
+      <td class="num">${fmt(r.close,2)}</td>
+      <td class="num"><span class="score-pill" style="--c:${scoreColor(score)}"><b>${fmt(score,1)}</b><i style="width:${Math.max(2,Math.min(100,score))}%"></i></span></td>
+      <td class="num hide-sm">${fmt(r.flow_score,1)}</td>
+      <td class="num hide-sm">${fmt(r.smc_score,1)}</td>
+      <td class="hide-md">${structurePill(r.structure)}</td>
+      <td class="hide-lg">${r.exact_structure?`<span class="pill ${r.exact_structure.includes("bullish")?"bull":"bear"}">${esc(r.exact_structure)}</span>`:`<span class="dim">–</span>`}</td>
+      <td class="hide-md">${esc(r.top_accumulator||"–")}</td>
+      <td class="num hide-md" style="color:${conc>=70?"var(--amber)":"inherit"}">${fmt(conc,1)}%</td>
+      <td class="num hide-sm">${money(r.turnover)}</td>
+      <td class="hide-sm">${flagsHtml(r.flags,2)}</td>
+    </tr>`;
+  }).join("");
+  $$("#wl-body tr[data-sym]").forEach(tr => {
+    tr.addEventListener("click", () => openSymbol(tr.dataset.sym));
+    tr.addEventListener("keydown", e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openSymbol(tr.dataset.sym); } });
+  });
+}
+
+/* --------------------------------------------------------------- drawer */
+function openSymbol(sym){
+  const target = `tab=${state.tab}&symbol=${encodeURIComponent(sym)}`;
+  if(location.hash.slice(1) === target){ loadSymbol(sym); }
+  else location.hash = target;
+}
+
+async function loadSymbol(sym){
+  const row = state.rows.find(r => r.symbol === sym);
+  if(!row) return;
+  state.detailRow = row;
+  $("#drawer").classList.add("open");
+  $("#drawer").setAttribute("aria-hidden","false");
+  $("#overlay").classList.add("open");
+  $("#drawer-sym").textContent = sym;
+  $("#drawer-sub").innerHTML = `Close ${fmt(row.close,2)} · ${row.close_exact?"exact close":"proxy close"} · ${esc(row.participation||"")}`;
+  $("#drawer-body").innerHTML = `<div class="loading">Loading ${esc(sym)}…</div>`;
+  try{
+    if(!state.detail || state.detail.symbol !== sym){
+      const det = await getJSON(`data/sym/${safeSym(sym)}.json`);
+      state.detail = det; state.detail.symbol = sym;
+    }
+    renderDetail(row, state.detail);
+  }catch(e){
+    $("#drawer-body").innerHTML = `<div class="err">Could not load ${esc(sym)} detail: ${esc(e.message)}</div>`;
+  }
+}
+
+function closeDrawer(){
+  $("#drawer").classList.remove("open");
+  $("#drawer").setAttribute("aria-hidden","true");
+  $("#overlay").classList.remove("open");
+  $("#chart-tip").classList.add("hidden");
+  state.detail = null;
+  if(location.hash.includes("symbol=")) location.hash = `tab=${state.tab}`;
+}
+
+function chartLevels(row, det){
+  const out = [];
+  if(state.showPrev){
+    out.push({v:row.prev_day_high,label:"PDH",color:"#58a6ff",dash:"4 3"});
+    out.push({v:row.prev_day_low,label:"PDL",color:"#58a6ff",dash:"4 3"});
+    out.push({v:row.prev_week_high,label:"PWH",color:"#bc8cff",dash:"2 4"});
+    out.push({v:row.prev_week_low,label:"PWL",color:"#bc8cff",dash:"2 4"});
+  }
+  if(state.showSMC){
+    out.push({v:row.fvg_nearest_top,label:"FVG top",color:"#3fb950",dash:"3 3"});
+    out.push({v:row.fvg_nearest_bottom,label:"FVG bot",color:"#3fb950",dash:"3 3"});
+    out.push({v:row.ob_nearest_top,label:"OB top",color:"#d29922",dash:"5 3"});
+    out.push({v:row.ob_nearest_bottom,label:"OB bot",color:"#d29922",dash:"5 3"});
+    out.push({v:row.liq_above_level,label:"Liq ↑",color:"#8b98a9",dash:"1 4"});
+    out.push({v:row.liq_below_level,label:"Liq ↓",color:"#8b98a9",dash:"1 4"});
+    out.push({v:row.structure_level,label:"Struct",color:"#e6edf3",dash:""});
+  }
+  return out.filter(x => isNum(x.v));
+}
+
+function renderDetail(row, det){
+  const exactMode = state.chartExact;
+  const bars = exactMode ? (det.exact_bars||[]) : (det.bars||[]);
+  const events = det.events || [];
+  const levels = chartLevels(row, det);
+  const score = Number(row.combined_score)||0;
+  const flags = String(row.flags||"").split(",").filter(Boolean);
+  const mom = det.momentum || {};
+  const buyers = mom.top_cum_buyers || [], sellers = mom.top_cum_sellers || [];
+  const newBrokers = mom.new_brokers || [];
+  const buyMax = Math.max(1, ...buyers.map(b=>Math.abs(Number(b.net_qty)||0)));
+  const sellMax = Math.max(1, ...sellers.map(b=>Math.abs(Number(b.net_qty)||0)));
+  const st = det.proxy || {};
+
+  const stat = (k,v) => `<div class="kv"><div class="k">${esc(k)}</div><div class="v">${v}</div></div>`;
+  $("#drawer-body").innerHTML = `
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="score-pill" style="--c:${scoreColor(score)};min-width:78px"><b>${fmt(score,1)}</b><i style="width:${Math.max(2,Math.min(100,score))}%"></i></span>
+      <span class="pill neutral">Flow ${fmt(row.flow_score,1)}</span>
+      <span class="pill neutral">SMC ${fmt(row.smc_score,1)}</span>
+      ${structurePill(row.structure)}
+      ${row.exact_structure?`<span class="pill ${row.exact_structure.includes("bullish")?"bull":"bear"}">exact: ${esc(row.exact_structure)}</span>`:""}
+      <span class="spacer" style="flex:1"></span>
+      <span class="muted" style="font-size:12px">${det.bar_count??"–"} bars · ${(det.exact_bars||[]).length} exact</span>
+    </div>
+    <div class="chips" style="margin-top:8px">${flags.map(f=>{const m=flagMeta(f);return `<span class="flag ${m.cls}" title="${esc(m.tip)}">${m.icon} ${esc(m.t)}</span>`;}).join("") || `<span class="dim">no flags</span>`}</div>
+    <div class="chart-controls">
+      <label class="check"><input type="checkbox" id="c-exact" ${exactMode?"checked":""} ${(det.exact_bars||[]).length<2?"disabled":""}> Exact OHLC only (${(det.exact_bars||[]).length})</label>
+      <label class="check"><input type="checkbox" id="c-smc" ${state.showSMC?"checked":""}> SMC levels</label>
+      <label class="check"><input type="checkbox" id="c-prev" ${state.showPrev?"checked":""}> Prev day/week</label>
+    </div>
+    <div id="detail-chart" class="chart"></div>
+    <div class="chart-note">${exactMode ? "Only bars with true trade timestamps. Gaps in the exact era are omitted." : "Older bars are proxy candles (close = VWAP, open = previous close) and are drawn faded. Hover for OHLC."}</div>
+    <div class="section-title">Signal snapshot</div>
+    <div class="detail-grid">
+      ${stat("Structure", structurePill(row.structure))}
+      ${stat("Exact structure", row.exact_structure?structurePill(row.exact_structure):"–")}
+      ${stat("Swing high", fmt(row.swing_high_level))}
+      ${stat("Swing low", fmt(row.swing_low_level))}
+      ${stat("FVG open (bull / bear)", `${row.fvg_open_bull??"–"} / ${row.fvg_open_bear??"–"}`)}
+      ${stat("OB open (bull / bear)", `${row.ob_open_bull??"–"} / ${row.ob_open_bear??"–"}`)}
+      ${stat("Liquidity above", fmt(row.liq_above_level))}
+      ${stat("Liquidity below", fmt(row.liq_below_level))}
+      ${stat("Retracement", row.retracement_direction?`${esc(row.retracement_direction)} ${fmt(row.retracement_current_pct,1)}%`:"–")}
+      ${stat("Prev day H / L", `${fmt(row.prev_day_high)} / ${fmt(row.prev_day_low)}`)}
+      ${stat("Prev week H / L", `${fmt(row.prev_week_high)} / ${fmt(row.prev_week_low)}`)}
+      ${stat("Turnover vs 20d avg", isNum(row.turnover_ratio)?`${fmt(row.turnover_ratio,2)}× (${esc(row.participation||"–")})`:"–")}
+      ${stat("Top-5 broker share", pct(row.top5_turnover_share_pct,1))}
+      ${stat("Active brokers (20d)", fmtInt(row.active_brokers))}
+      ${stat("Persistent buyers / sellers", `${row.persistent_buyers??"–"} / ${row.persistent_sellers??"–"}`)}
+      ${stat("20d broker turnover", money(row.turnover))}
+    </div>
+    <div class="section-title">Broker flow · cumulative over the loaded window</div>
+    <div class="broker-grid">
+      <div>
+        <div class="muted" style="font-size:11px;margin-bottom:5px">Top cumulative buyers (net qty)</div>
+        <table class="broker-table"><tbody>
+          ${buyers.length?buyers.map(b=>`<tr><td>${esc(b.broker_name)}<div class="qtybar"><i style="width:${Math.round(100*Math.abs(Number(b.net_qty)||0)/buyMax)}%;background:var(--green)"></i></div></td><td class="num" style="color:var(--green)">${fmtInt(b.net_qty)}</td></tr>`).join(""):`<tr><td class="dim">No positive cumulative buyers</td></tr>`}
+        </tbody></table>
+      </div>
+      <div>
+        <div class="muted" style="font-size:11px;margin-bottom:5px">Top cumulative sellers (net qty)</div>
+        <table class="broker-table"><tbody>
+          ${sellers.length?sellers.map(b=>`<tr><td>${esc(b.broker_name)}<div class="qtybar"><i style="width:${Math.round(100*Math.abs(Number(b.net_qty)||0)/sellMax)}%;background:var(--red)"></i></div></td><td class="num" style="color:var(--red)">${fmtInt(b.net_qty)}</td></tr>`).join(""):`<tr><td class="dim">No negative cumulative sellers</td></tr>`}
+        </tbody></table>
+      </div>
+    </div>
+    <div class="detail-grid" style="margin-top:10px">
+      ${stat("Top accumulator", esc(row.top_accumulator||"–"))}
+      ${stat("Accumulator buy days", fmtInt(row.top_accumulator_buy_days))}
+      ${stat("Top distributor", esc(row.top_distributor||"–"))}
+      ${stat("Distributor sell days", fmtInt(row.top_distributor_sell_days))}
+    </div>
+    ${newBrokers.length?`<div class="section-title">New brokers (last 3 sessions)</div><div class="chips">${newBrokers.map(b=>`<span class="chip">${esc(b.broker_name)} · ${esc(b.first_day)}</span>`).join("")}</div>`:""}
+    <details style="margin-top:16px"><summary class="muted" style="cursor:pointer">All SMC metrics</summary>
+      <div class="detail-grid" style="margin-top:8px">${Object.entries(st).filter(([k,v])=>v!==null&&v!==undefined&&v!==""&&typeof v!=="object").map(([k,v])=>stat(k.replaceAll("_"," "), esc(v))).join("")}</div>
+    </details>
+    <div class="chart-note" style="margin-top:14px">Cumulative broker figures cover the loaded 60-day Summary window, not the full price history. Signal labels use proxy candles unless the exact series has ≥20 bars.</div>
+  `;
+  renderChart($("#detail-chart"), bars, events, levels);
+  const bind = (id, fn) => { const el=$("#"+id); if(el) el.addEventListener("change", fn); };
+  bind("c-exact", e => { state.chartExact = e.target.checked; renderDetail(row, det); });
+  bind("c-smc", e => { state.showSMC = e.target.checked; renderDetail(row, det); });
+  bind("c-prev", e => { state.showPrev = e.target.checked; renderDetail(row, det); });
+}
+
+/* ---------------------------------------------------------------- charts */
+const NS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs={}, text){
+  const el = document.createElementNS(NS, tag);
+  for(const [k,v] of Object.entries(attrs)) if(v!==undefined && v!==null) el.setAttribute(k,v);
+  if(text!==undefined) el.textContent = text;
+  return el;
+}
+
+function renderChart(container, bars, events, levels){
+  if(!container) return;
+  container.innerHTML = "";
+  if(!bars || bars.length < 2){ container.innerHTML = `<div class="empty">No bars available.</div>`; return; }
+  const width = Math.max(320, container.clientWidth || 720);
+  const H = 400, padL = 8, padR = 72, padT = 14, padB = 26, volH = 58, gap = 12;
+  const priceH = H - padT - padB - volH - gap;
+  const n = bars.length;
+  const step = (width - padL - padR) / n;
+  const yMin = Math.min(...bars.map(b=>Number(b.l))) * 0.96;
+  const yMax = Math.max(...bars.map(b=>Number(b.h))) * 1.04;
+  const range = Math.max(1e-9, yMax - yMin);
+  const y = v => padT + (yMax - v) / range * priceH;
+  const volTop = padT + priceH + gap;
+  const vMax = Math.max(1, ...bars.map(b=>Number(b.v)||0));
+  const svg = svgEl("svg", {viewBox:`0 0 ${width} ${H}`, width:"100%", height:"auto", role:"img", "aria-label":"price chart"});
+
+  for(let i=0;i<=4;i++){
+    const v = yMin + range*i/4;
+    const yy = y(v);
+    svg.appendChild(svgEl("line",{x1:padL,y1:yy,x2:width-padR,y2:yy,stroke:"#1b2838","stroke-width":1}));
+    svg.appendChild(svgEl("text",{x:width-padR+7,y:yy+3,fill:"#66758a","font-size":"10","font-family":"monospace"}, fmt(v,2)));
+  }
+  const bw = Math.max(1.4, step*0.62);
+  bars.forEach((b,i) => {
+    const x = padL + (i+0.5)*step;
+    const o = Number(b.o), c = Number(b.c), h = Number(b.h), l = Number(b.l);
+    const up = c >= o;
+    const col = up ? "#3fb950" : "#f85149";
+    const op = b.x ? 1 : .52;
+    svg.appendChild(svgEl("line",{x1:x,y1:y(h),x2:x,y2:y(l),stroke:col,"stroke-width":Math.max(1,Math.min(2,step*.14)),opacity:op}));
+    const top = y(Math.max(o,c)), bot = y(Math.min(o,c));
+    svg.appendChild(svgEl("rect",{x:x-bw/2,y:top,width:bw,height:Math.max(1,bot-top),fill:up?"transparent":col,stroke:col,"stroke-width":Math.max(1,Math.min(1.6,step*.12)),opacity:op,rx:Math.min(1,bw/3)}));
+    const vh = (Number(b.v)||0)/vMax*volH;
+    svg.appendChild(svgEl("rect",{x:x-bw/2,y:volTop+volH-vh,width:bw,height:Math.max(1,vh),fill:col,opacity:op*.55,rx:.5}));
+    const title = svgEl("title",{}, `${b.d} · O ${fmt(o)} H ${fmt(h)} L ${fmt(l)} C ${fmt(c)} · vol ${money(b.v)} · ${b.x?"exact":"proxy"}`);
+    const hit = svgEl("rect",{x:padL+i*step,y:padT,width:step,height:priceH+gap+volH,fill:"transparent"});
+    hit.appendChild(title);
+    svg.appendChild(hit);
+  });
+
+  // horizontal levels (labels are stacked inside the right edge, skipping collisions)
+  const placed = [];
+  levels.forEach(lv => {
+    const v = Number(lv.v);
+    if(!isFinite(v) || v < yMin || v > yMax) return;
+    const yy = y(v);
+    if(placed.some(p => Math.abs(p-yy) < 14)) return;
+    placed.push(yy);
+    svg.appendChild(svgEl("line",{x1:padL,y1:yy,x2:width-padR,y2:yy,stroke:lv.color,"stroke-width":1,"stroke-dasharray":lv.dash||"",opacity:.7}));
+    svg.appendChild(svgEl("text",{x:width-padR-4,y:yy-4,fill:lv.color,"font-size":"9","font-family":"monospace","text-anchor":"end",opacity:.95}, `${lv.label} ${fmt(v)}`));
+  });
+
+  // BOS / CHoCH markers (map by date so exact-mode subset still works)
+  events.forEach(e => {
+    const idx = bars.findIndex(b => String(b.d) === String(e.date));
+    if(idx < 0) return;
+    const b = bars[idx];
+    const x = padL + (idx+0.5)*step;
+    const isBOS = e.kind === "BOS";
+    const col = isBOS ? "#58a6ff" : "#bc8cff";
+    const above = e.bias === "bearish";
+    const yy = above ? y(Number(b.h))-9 : y(Number(b.l))+9;
+    const pts = above ? `${x},${yy-5} ${x-4},${yy+2} ${x+4},${yy+2}` : `${x},${yy+5} ${x-4},${yy-2} ${x+4},${yy-2}`;
+    const tri = svgEl("polygon",{points:pts,fill:col,opacity:.95});
+    tri.appendChild(svgEl("title",{}, `${e.kind} ${e.bias}${isNum(e.level)?" @ "+fmt(e.level):""} · ${e.date}`));
+    svg.appendChild(tri);
+  });
+
+  // x labels
+  const idxs = Array.from(new Set([0, Math.floor((n-1)/4), Math.floor((n-1)/2), Math.floor(3*(n-1)/4), n-1]));
+  idxs.forEach(i => {
+    const x = padL + (i+0.5)*step;
+    svg.appendChild(svgEl("text",{x,y:H-8,fill:"#66758a","font-size":"10","text-anchor":i===0?"start":i===n-1?"end":"middle"}, dateShort(bars[i].d)));
+  });
+
+  // hover crosshair + tooltip
+  const cross = svgEl("line",{x1:0,y1:padT,x2:0,y2:volTop+volH,stroke:"#8b98a9","stroke-width":1,"stroke-dasharray":"3 3",opacity:0});
+  svg.appendChild(cross);
+  const tip = $("#chart-tip");
+  const move = ev => {
+    const rect = svg.getBoundingClientRect();
+    const px = (ev.clientX - rect.left) * (width / rect.width);
+    let i = Math.floor((px - padL) / step);
+    i = Math.max(0, Math.min(n-1, i));
+    const b = bars[i];
+    const x = padL + (i+0.5)*step;
+    cross.setAttribute("x1",x); cross.setAttribute("x2",x); cross.setAttribute("opacity",.55);
+    tip.classList.remove("hidden");
+    tip.innerHTML = `<b>${esc(b.d)}</b><div class="row"><span>Open</span><span>${fmt(b.o)}</span></div><div class="row"><span>High</span><span>${fmt(b.h)}</span></div><div class="row"><span>Low</span><span>${fmt(b.l)}</span></div><div class="row"><span>Close</span><span>${fmt(b.c)}</span></div><div class="row"><span>Volume</span><span>${money(b.v)}</span></div><div class="row"><span>Turnover</span><span>${money(b.t)}</span></div><div class="row"><span>Close</span><span>${b.x?"exact":"proxy (VWAP)"}</span></div>`;
+    const tw = 190, th = 150;
+    let left = ev.clientX + 14, top = ev.clientY + 14;
+    if(left + tw > innerWidth) left = ev.clientX - tw - 14;
+    if(top + th > innerHeight) top = ev.clientY - th - 14;
+    tip.style.left = left+"px"; tip.style.top = top+"px";
+  };
+  svg.addEventListener("mousemove", move);
+  svg.addEventListener("mouseleave", () => { cross.setAttribute("opacity",0); tip.classList.add("hidden"); });
+  container.appendChild(svg);
+}
+
+function renderHistoryChart(container, days){
+  if(!container) return;
+  container.innerHTML = "";
+  if(!days.length){ container.innerHTML = `<div class="empty">No history.</div>`; return; }
+  const width = Math.max(320, container.clientWidth || 720), H = 260;
+  const padL = 8, padR = 52, padT = 14, padB = 26;
+  const plotH = H - padT - padB;
+  const n = days.length, step = (width-padL-padR)/n;
+  const maxTurn = Math.max(1, ...days.map(d=>Number(d.turnover_bn)||0)) * 1.1;
+  const y = v => padT + (1 - v/maxTurn) * plotH;
+  const svg = svgEl("svg",{viewBox:`0 0 ${width} ${H}`,width:"100%",height:"auto",role:"img","aria-label":"market history"});
+  for(let i=0;i<=3;i++){
+    const v = maxTurn*i/3, yy = y(v);
+    svg.appendChild(svgEl("line",{x1:padL,y1:yy,x2:width-padR,y2:yy,stroke:"#1b2838"}));
+    svg.appendChild(svgEl("text",{x:width-padR+6,y:yy+3,fill:"#66758a","font-size":"10"}, fmt(v,1)+"B"));
+  }
+  const bw = Math.max(1.5, step*.62);
+  days.forEach((d,i) => {
+    const x = padL + (i+.5)*step;
+    const vh = (Number(d.turnover_bn)||0)/maxTurn*plotH;
+    const col = (Number(d.median_ret_pct)||0) >= 0 ? "#3fb950" : "#f85149";
+    const bar = svgEl("rect",{x:x-bw/2,y:padT+plotH-vh,width:bw,height:Math.max(1,vh),fill:col,opacity:.62,rx:.5});
+    bar.appendChild(svgEl("title",{}, `${d.date} · turnover ${fmt(d.turnover_bn,2)}B · ${d.advancers} adv / ${d.decliners} dec · median ${fmt(d.median_ret_pct,2)}%`));
+    svg.appendChild(bar);
+  });
+  // advancers share line (0-100)
+  const linePts = days.map((d,i) => {
+    const adv = Number(d.advancers)||0, dec = Number(d.decliners)||0;
+    const share = adv+dec ? 100*adv/(adv+dec) : 50;
+    return [padL+(i+.5)*step, padT + (1-share/100)*plotH];
+  });
+  svg.appendChild(svgEl("polyline",{points:linePts.map(p=>p.join(",")).join(" "),fill:"none",stroke:"#3fb950","stroke-width":1.4,opacity:.9}));
+  const idxs = Array.from(new Set([0,Math.floor((n-1)/4),Math.floor((n-1)/2),Math.floor(3*(n-1)/4),n-1]));
+  idxs.forEach(i => svg.appendChild(svgEl("text",{x:padL+(i+.5)*step,y:H-8,fill:"#66758a","font-size":"10","text-anchor":i===0?"start":i===n-1?"end":"middle"}, dateShort(days[i].date))));
+  container.appendChild(svg);
+}
+
+/* --------------------------------------------------------------- history */
+function renderHistory(){
+  const days = state.history;
+  if(!days.length){ $("#history-body").innerHTML = `<tr><td colspan="7"><div class="empty">No history data.</div></td></tr>`; return; }
+  const last = days[days.length-1];
+  const sumTurn = days.reduce((a,d)=>a+(Number(d.turnover_bn)||0),0);
+  const avgTurn = sumTurn/days.length;
+  const best = days.reduce((a,d)=> (Number(d.turnover_bn)||0) > (Number(a.turnover_bn)||0) ? d : a, days[0]);
+  const adv = Number(last.advancers)||0, dec = Number(last.decliners)||0;
+  $("#history-stats").innerHTML = `
+    <div class="stat"><div class="k">Sessions</div><div class="v">${days.length}</div><div class="s">${esc(days[0].date)} → ${esc(last.date)}</div></div>
+    <div class="stat"><div class="k">60d turnover</div><div class="v">${fmt(sumTurn,1)}B</div><div class="s">avg ${fmt(avgTurn,2)}B / session</div></div>
+    <div class="stat"><div class="k">Latest breadth</div><div class="v" style="color:${adv>=dec?"var(--green)":"var(--red)"}">${adv+dec?pct(100*adv/(adv+dec),0):"–"}</div><div class="s">${adv} adv · ${dec} dec</div></div>
+    <div class="stat"><div class="k">Busiest session</div><div class="v">${esc(best.date)}</div><div class="s">${fmt(best.turnover_bn,2)}B turnover</div></div>
+    <div class="stat"><div class="k">Exact closes</div><div class="v">${pct(last.exact_pct,0)}</div><div class="s">latest session</div></div>`;
+  renderHistoryChart($("#history-chart"), days);
+  const recent = days.slice(-20).reverse();
+  $("#history-body").innerHTML = recent.map(d => `<tr>
+    <td>${esc(d.date)}</td><td class="num">${fmt(d.turnover_bn,2)}B</td><td class="num">${fmtInt(d.symbols)}</td>
+    <td class="num"><span style="color:var(--green)">${fmtInt(d.advancers)}</span> / <span style="color:var(--red)">${fmtInt(d.decliners)}</span></td>
+    <td class="num" style="color:${Number(d.median_ret_pct)>=0?"var(--green)":"var(--red)"}">${fmt(d.median_ret_pct,2)}%</td>
+    <td class="num">${fmt(d.top5_share_pct,1)}%</td><td class="num">${fmt(d.exact_pct,0)}%</td>
+  </tr>`).join("");
+  $("#snapshot-note").innerHTML = `The pipeline now appends a compact <b>score snapshot</b> for every run to <code>pipeline/data/snapshots/</code> (rolling 60 sessions). Once a few sessions have accumulated, this panel will chart how the screen itself evolves. Price and market history above already covers the full 60-day window.`;
+}
+
+/* -------------------------------------------------------------- backtest */
+async function renderBacktest(){
+  const box = $("#backtest-content");
+  box.innerHTML = `<div class="loading">Loading backtest…</div>`;
+  if(state.backtest === undefined){
+    try{ state.backtest = await getJSON("data/backtest.json"); }
+    catch(e){ state.backtest = null; }
+  }
+  const bt = state.backtest;
+  if(!bt || bt.error){
+    box.innerHTML = `<section class="panel" style="padding:22px">
+      <h2 style="margin-top:0">Backtest not available yet</h2>
+      <p class="muted">${esc(bt && bt.error ? bt.error : "No backtest has been computed for this feed.")}</p>
+      <p>The backtest re-scores historical dates using only data available at the time and compares the score with the following 5-session return. Run it once with:</p>
+      <ul class="muted"><li>GitHub Actions → <b>Update NEPSE SMC data</b> → Run workflow → <code>backtest = true</code>, or</li>
+      <li>locally: <code>SMC_CREDIT=0 python -m pipeline.daily --backtest</code>.</li></ul>
+      <p class="muted" style="margin-bottom:0">It is an in-sample sanity check with overlapping horizons and proxy closes for most of the sample — not a validated trading model.</p>
+    </section>`;
+    return;
+  }
+  const s = bt.summary || {};
+  const ic = Number(s.rank_ic);
+  const pos = Number(s.rank_ic_positive_dates), total = Number(s.rank_ic_dates);
+  const edge = (isNum(s.top_decile_fwd5_pct) && isNum(s.all_fwd5_pct)) ? (Number(s.top_decile_fwd5_pct)-Number(s.all_fwd5_pct)) : null;
+  const rows = (bt.per_date||[]).slice().reverse();
+  box.innerHTML = `
+    <div class="stats">
+      <div class="stat"><div class="k">Observations</div><div class="v">${fmtInt(s.n_obs)}</div><div class="s">${fmtInt(s.dates)} scoring dates</div></div>
+      <div class="stat"><div class="k">Rank IC (mean)</div><div class="v" style="color:${ic>0?"var(--green)":ic<0?"var(--red)":"inherit"}">${isNum(ic)?ic.toFixed(3):"–"}</div><div class="s">${pos}/${total} dates positive</div></div>
+      <div class="stat"><div class="k">Top decile fwd 5d</div><div class="v" style="color:${edge>0?"var(--green)":"var(--red)"}">${isNum(s.top_decile_fwd5_pct)?fmt(s.top_decile_fwd5_pct,2)+"%":"–"}</div><div class="s">all symbols ${isNum(s.all_fwd5_pct)?fmt(s.all_fwd5_pct,2)+"%":"–"}</div></div>
+      <div class="stat"><div class="k">Edge vs average</div><div class="v" style="color:${edge>0?"var(--green)":"var(--red)"}">${isNum(edge)?(edge>0?"+":"")+fmt(edge,2)+"%":"–"}</div><div class="s">top decile minus all</div></div>
+      <div class="stat"><div class="k">Flow / SMC decile</div><div class="v" style="font-size:15px">${isNum(s.flow_decile_fwd5_pct)?fmt(s.flow_decile_fwd5_pct,2):"–"}% / ${isNum(s.smc_decile_fwd5_pct)?fmt(s.smc_decile_fwd5_pct,2):"–"}%</div><div class="s">forward 5d, top decile</div></div>
+      <div class="stat"><div class="k">Horizon</div><div class="v">${s.horizon_days??5}d</div><div class="s">generated ${esc((bt.generated_utc||"").slice(0,10))}</div></div>
+    </div>
+    <section class="panel">
+      <div class="panel-head"><h2>Per scoring date</h2><span class="muted" style="font-size:12px">rank IC vs forward 5-session return</span></div>
+      <div class="table-wrap" style="max-height:55vh">
+        <table><thead><tr><th>Date</th><th class="num">Symbols</th><th class="num">Rank IC</th><th class="num">Flow IC</th><th class="num">SMC IC</th><th class="num">Top 20% fwd5</th><th class="num">All fwd5</th></tr></thead>
+        <tbody>${rows.map(d=>`<tr>
+          <td>${esc(d.date)}</td><td class="num">${fmtInt(d.n)}</td>
+          <td class="num" style="color:${Number(d.rank_ic)>0?"var(--green)":Number(d.rank_ic)<0?"var(--red)":"inherit"}">${fmt(d.rank_ic,3)}</td>
+          <td class="num">${fmt(d.rank_ic_flow,3)}</td><td class="num">${fmt(d.rank_ic_smc,3)}</td>
+          <td class="num">${fmt(d.top20_fwd5_pct,2)}%</td><td class="num">${fmt(d.all_fwd5_pct,2)}%</td>
+        </tr>`).join("")}</tbody></table>
+      </div>
+    </section>
+    <div class="banner warn" style="margin-top:14px"><span>⚠</span><div><b>Read this as a sanity check, not a track record.</b> <span class="muted">${esc(bt.caveat||"")}</span></div></div>`;
+}
+
+/* ---------------------------------------------------------------- routing */
+function setTab(tab){
+  const valid = ["watchlist","history","backtest","method"];
+  state.tab = valid.includes(tab) ? tab : "watchlist";
+  $$(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === state.tab));
+  $$(".view").forEach(v => v.classList.add("hidden"));
+  $("#view-"+state.tab).classList.remove("hidden");
+  if(state.tab === "history") renderHistory();
+  if(state.tab === "backtest") renderBacktest();
+}
+
+function routeFromHash(initial=false){
+  const raw = location.hash.replace(/^#/, "");
+  const p = new URLSearchParams(raw);
+  const tab = p.get("tab") || "watchlist";
+  const sym = p.get("symbol");
+  setTab(tab);
+  if(sym) loadSymbol(sym);
+  else { $("#drawer").classList.remove("open"); $("#overlay").classList.remove("open"); }
+  if(initial && !raw) history.replaceState(null, "", "#tab=watchlist");
+}
+
+/* ------------------------------------------------------------------- UI */
+function bindUI(){
+  $$(".tab").forEach(b => b.addEventListener("click", () => {
+    const tab = b.dataset.tab;
+    if(tab === "watchlist") location.hash = "tab=watchlist";
+    else location.hash = `tab=${tab}`;
+    setTab(tab);
+  }));
+  window.addEventListener("hashchange", () => routeFromHash(false));
+  $("#drawer-close").addEventListener("click", closeDrawer);
+  $("#overlay").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", e => { if(e.key === "Escape") closeDrawer(); });
+
+  let timer = null;
+  $("#q").addEventListener("input", e => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { state.filters.q = e.target.value; applyFilters(true); }, 140);
+  });
+  $("#minscore").addEventListener("input", e => { state.filters.minScore = e.target.value; applyFilters(true); });
+  $("#structure").addEventListener("change", e => { state.filters.structure = e.target.value; applyFilters(true); });
+  $("#participation").addEventListener("change", e => { state.filters.participation = e.target.value; applyFilters(true); });
+  $("#minturnover").addEventListener("change", e => { state.filters.minTurnover = Number(e.target.value); applyFilters(true); });
+  $("#exactonly").addEventListener("change", e => { state.filters.exact = e.target.checked; applyFilters(true); });
+  $("#reset").addEventListener("click", () => {
+    state.filters = {q:"",minScore:0,structure:"all",participation:"all",exact:false,minTurnover:0};
+    $("#q").value = ""; $("#minscore").value = 0; $("#structure").value = "all"; $("#participation").value = "all"; $("#minturnover").value = "0"; $("#exactonly").checked = false;
+    applyFilters(true);
+  });
+  $("#pagesize").addEventListener("change", e => { state.pageSize = Number(e.target.value); state.page = 1; renderTable(); });
+  $("#prev").addEventListener("click", () => { state.page = Math.max(1, state.page-1); renderTable(); });
+  $("#next").addEventListener("click", () => { state.page += 1; renderTable(); });
+  $("#export").addEventListener("click", exportFilteredCsv);
+
+  let rz = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(rz);
+    rz = setTimeout(() => {
+      if(state.detailRow && state.detail && $("#drawer").classList.contains("open")) renderDetail(state.detailRow, state.detail);
+      if(state.tab === "history") renderHistoryChart($("#history-chart"), state.history);
+    }, 180);
+  });
+}
+
+function csvCell(v){
+  if(v === null || v === undefined) return "";
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? '"' + s.replaceAll('"','""') + '"' : s;
+}
+function exportFilteredCsv(){
+  const rows = state.filtered;
+  if(!rows.length) return;
+  const keys = Object.keys(rows[0]);
+  const lines = [keys.join(",")];
+  rows.forEach(r => lines.push(keys.map(k => csvCell(r[k])).join(",")));
+  const blob = new Blob([lines.join("\n")+"\n"], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `nepse-smc-watchlist-${state.meta?.date || "export"}-filtered.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+boot();
+</script>
+</body>
+</html>

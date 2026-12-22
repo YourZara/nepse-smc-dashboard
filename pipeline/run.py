@@ -6,9 +6,6 @@ for the extras. Nothing is recomputed in the browser.
 """
 from __future__ import annotations
 
-import gzip
-import io
-import json
 import math
 from pathlib import Path
 
@@ -22,6 +19,7 @@ from .common import (
     DASH_SYM,
     DISPLAY_BARS,
     NPT,
+    SNAPSHOTS_DIR,
     SUMMARY_DIR,
     now_utc,
     read_json,
@@ -90,6 +88,69 @@ def _strip_index(candles: pd.DataFrame, bars: int) -> list[dict]:
             "x": bool(r.close_exact),
         })
     return rows
+
+
+def _flags(row: dict) -> str:
+    """Short machine-readable risk/context flags shown as chips in the UI."""
+    out = []
+    if (row.get("top5_turnover_share_pct") or 0) >= 70:
+        out.append("concentrated")
+    if row.get("top_accumulator") and (row.get("top_accumulator_buy_days") or 0) <= 1:
+        out.append("single_day_accumulator")
+    if (row.get("turnover_ratio") or 0) >= 2:
+        out.append("turnover_spike")
+    if (row.get("new_broker_count") or 0) > 0:
+        out.append("new_brokers")
+    if row.get("prev_day_high_broken") and (row.get("structure_bias") or 0) > 0:
+        out.append("broke_prev_high")
+    if row.get("prev_day_low_broken") and (row.get("structure_bias") or 0) < 0:
+        out.append("broke_prev_low")
+    if not row.get("close_exact"):
+        out.append("proxy_close")
+    return ",".join(out)
+
+
+def market_history(candles: pd.DataFrame, days: int = 60) -> list[dict]:
+    """Rolling market-wide breadth/turnover history from the candle store.
+
+    This is deliberately aggregate: the archive's broker summaries are only
+    kept for 60 days, so a per-symbol score history is accumulated going
+    forward (see pipeline/data/snapshots) rather than fabricated backwards.
+    """
+    if candles.empty:
+        return []
+    c = candles.sort_values(["symbol", "date"]).copy()
+    c["prev_close"] = c.groupby("symbol", sort=False)["close"].shift(1)
+    c["ret"] = (c["close"] / c["prev_close"] - 1.0) * 100.0
+    rows = []
+    for d, g in c.groupby("date", sort=True):
+        g = g.dropna(subset=["close"])
+        if g.empty:
+            continue
+        turn = float(g["turnover"].fillna(0).sum())
+        vol = float(g["volume"].fillna(0).sum())
+        trades = float(g["trades"].fillna(0).sum()) if "trades" in g else 0.0
+        ret = g["ret"].dropna()
+        up = int((ret > 0).sum())
+        down = int((ret < 0).sum())
+        flat = int((ret == 0).sum())
+        top5 = float(g["turnover"].nlargest(5).sum() / turn * 100.0) if turn > 0 else None
+        rows.append({
+            "date": str(d),
+            "turnover": round(turn, 2),
+            "turnover_bn": round(turn / 1e9, 3),
+            "volume": int(vol),
+            "trades": int(trades),
+            "symbols": int(len(g)),
+            "advancers": up,
+            "decliners": down,
+            "unchanged": flat,
+            "median_ret_pct": round(float(ret.median()), 2) if len(ret) else None,
+            "avg_ret_pct": round(float(ret.mean()), 2) if len(ret) else None,
+            "top5_share_pct": round(top5, 2) if top5 is not None else None,
+            "exact_pct": round(100.0 * float(g["close_exact"].mean()), 1),
+        })
+    return rows[-days:]
 
 
 # --------------------------------------------------------------------------- build
@@ -212,6 +273,7 @@ def run_scan(backtest: bool = False) -> dict:
         row["new_broker_count"] = len(dm.get("new_brokers", []))
         row["top_cum_buyer"] = dm["top_cum_buyers"][0]["broker_name"] if dm["top_cum_buyers"] else None
         row["top_cum_buyer_qty"] = dm["top_cum_buyers"][0]["net_qty"] if dm["top_cum_buyers"] else None
+        row["flags"] = _flags(row)
 
         wl.append(_json_row(row))
 
@@ -257,18 +319,45 @@ def run_scan(backtest: bool = False) -> dict:
     }
 
     # ---- write files -----------------------------------------------------
-    # 1. full watchlist snapshot: compressed per-day (payload for the browser)
-    _write_json_gz(DASH_DATA / "watchlist.json.gz", {"meta": meta, "rows": wl.to_dict(orient="records")})
-    # 2. per-symbol detail files
+    records = wl.to_dict(orient="records")
+    # 1. full watchlist for the browser + a directly downloadable CSV
+    write_json(DASH_DATA / "watchlist.json", {"meta": meta, "rows": records})
+    wl.to_csv(DASH_DATA / "watchlist.csv", index=False)
+    (DASH_DATA / "watchlist.json.gz").unlink(missing_ok=True)
+    # 2. rolling market breadth/turnover history (60 trading days)
+    write_json(DASH_DATA / "history.json", {"days": market_history(c, 60)})
+    # 3. per-symbol detail files (fetched on demand)
     _write_symbol_files(details)
-    # 3. backtest (precomputed weekly, not every run)
+    # 4. append today's compact score snapshot for future score history
+    snapshot = {
+        "date": date_label,
+        "generated_utc": meta["generated_utc"],
+        "rows": [
+            {
+                "symbol": r.get("symbol"),
+                "rank": r.get("rank"),
+                "combined_score": r.get("combined_score"),
+                "flow_score": r.get("flow_score"),
+                "smc_score": r.get("smc_score"),
+                "structure": r.get("structure"),
+                "exact_structure": r.get("exact_structure"),
+                "close": r.get("close"),
+                "flags": r.get("flags"),
+            }
+            for r in records
+        ],
+    }
+    write_json(SNAPSHOTS_DIR / f"{date_label}.json", snapshot)
+    for p in sorted(SNAPSHOTS_DIR.glob("*.json"))[:-60]:
+        p.unlink(missing_ok=True)
+    # 5. backtest (precomputed, not every run)
     bt = read_json(BACKTEST_FILE)
     if bt:
         meta["backtest"] = bt.get("summary", {})
         write_json(DASH_DATA / "backtest.json", bt)
     write_json(DASH_DATA / "meta.json", {**meta, "backtest_available": bool(bt)}, indent=1)
 
-    return {"meta": meta, "rows": wl.to_dict(orient="records"), "details": details}
+    return {"meta": meta, "rows": records, "details": details}
 
 
 def holes_for(hist: pd.DataFrame) -> list[str]:
@@ -280,19 +369,6 @@ def holes_for(hist: pd.DataFrame) -> list[str]:
         return []
     start = exact["date"].min()
     return [str(d) for d in hist.loc[(hist["date"] >= start) & (~hist["close_exact"]), "date"].tolist()]
-
-
-def _write_json_gz(path: Path, obj) -> None:
-    from .common import jsonable
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = json.dumps(jsonable(obj), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    buf = io.BytesIO()
-    with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=9, mtime=0) as gz:
-        gz.write(data)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(buf.getvalue())
-    tmp.replace(path)
 
 
 def _write_symbol_files(details: dict) -> None:

@@ -1,8 +1,8 @@
 # NEPSE SMC Dashboard
 
-> **Status: work in progress (backup pushed 2026-12-21).** The data pipeline and
-> vendored SMC toolkit are in place; the static dashboard page, daily GitHub
-> Actions workflow and first full run are the next steps. See "Roadmap" below.
+> **Status: live (2026-12-22).** The pipeline runs on GitHub Actions every
+> weekday evening (17:00 UTC / 22:45 NPT), commits the rebuilt data to
+> `pipeline/data`, and redeploys the static dashboard to GitHub Pages.
 
 A fully GitHub-hosted, auto-updating **Smart Money Concepts (SMC)** screener for
 the Nepal Stock Exchange (NEPSE). It consumes the public
@@ -10,7 +10,7 @@ the Nepal Stock Exchange (NEPSE). It consumes the public
 and rebuilds a daily watchlist from broker-flow persistence and SMC structure,
 published as a static dashboard on GitHub Pages.
 
-- Live page (once deployed): <https://yourzara.github.io/nepse-smc-dashboard/>
+- Live page: <https://yourzara.github.io/nepse-smc-dashboard/>
 - Archive: <https://github.com/jagdishsah126/nepse-floorsheet-archive>
 - Screener logic: vendored from the archive's `smc` branch (commit `086ec64`),
   unmodified under `vendor/nepse_smc/`.
@@ -83,29 +83,51 @@ scraper misses a day.
 - Source data is © Nepal Stock Exchange Limited, retrieved from its public
   floorsheet and the archive; see `credit.md` and `NOTICE.md`.
 
-## Roadmap / state (as of 2026-12-21)
+## Dashboard
+
+The single-file `dashboard/index.html` (inline CSS/JS, no CDN) reads the
+generated `dashboard/data/` feed:
+
+- **Watchlist**: searchable, sortable, filterable table of all screened symbols
+  with score, structure, top accumulator, concentration, turnover and flags;
+  pagination; full `watchlist.csv` download plus filtered CSV export.
+- **Symbol drawer**: SVG candlestick chart (proxy vs exact-only toggle) with
+  PDH/PDL/PWH/PWL, FVG/OB, liquidity and structure levels and BOS/CHoCH markers;
+  signal snapshot; cumulative broker buy/sell tables; new brokers.
+- **History · 60d**: rolling market turnover/breadth chart and table computed
+  from daily candles; per-run score snapshots accumulate in
+  `pipeline/data/snapshots/` for future score history.
+- **Backtest**: rank IC and forward-5-session decile returns per scoring date
+  (from `pipeline/data/backtest.json`), clearly labelled as in-sample.
+- **Method & caveats**: how the score is built and the proxy-OHLC caveat.
+
+## Roadmap / state (as of 2026-12-22)
 
 - [x] Pipeline + GitHub Actions workflow (`update.yml`): bootstraps from the
       archive candle cache, rebuilds repaired/new floorsheet days, fetches the
-      60-day Summary window, runs the scan, commits `pipeline/data`, and uploads
-      `dashboard/data` as the `dashboard-data` artifact.
+      60-day Summary window, runs the scan, commits `pipeline/data`, uploads
+      `dashboard/data` as the `dashboard-data` artifact, and deploys the site
+      to GitHub Pages (`actions/deploy-pages`).
 - [x] First cloud run passed on 2026-12-21: 447 candle days (446 from cache +
       10 repaired days rebuilt from `main` + 2026-12-21), 60 Summary days,
       307 symbols ranked for 2026-12-21. Scheduled Mon-Fri 17:00 UTC.
-- [ ] `dashboard/index.html`: sortable/filterable watchlist, symbol detail
-      (candles + levels + broker table), market/turnover banner, backtest tab,
-      rolling 60 days + downloadable full CSV. No CDN dependencies.
-- [ ] Add Pages deploy step (`actions/deploy-pages`) to `update.yml` once
-      `index.html` exists; Pages is already enabled (source: GitHub Actions).
-- [ ] Run backtest (`workflow_dispatch` with `backtest=true` or
-      `python -m pipeline.daily --backtest`); verify against `nepse_smc` CLI.
+- [x] `dashboard/index.html`: sortable/filterable watchlist, symbol detail
+      (candles + levels + broker table), market/staleness banner, 60-day
+      history, backtest tab, downloadable full CSV. No CDN dependencies.
+- [x] Pages deploy steps added to `update.yml`; Pages source is GitHub Actions.
+- [x] Backtest run and wired into the feed (`pipeline/data/backtest.json`):
+      11 scoring dates, 3,171 observations, mean rank IC 0.122 (9/11 dates
+      positive), top-decile forward 5-session return -0.33% vs -0.74% all —
+      an in-sample sanity check, not a track record.
+- [x] Feed parity verified against the vendored `nepse_smc` screener: all 307
+      symbols and every `OUTPUT_COLUMNS` field match (rank order identical).
 - [ ] Optional: add `ARCHIVE_TOKEN` secret (PAT with workflow scope on the
       archive repo) so `pipeline/selfheal.py` can dispatch `recover_date.yml`
       when the archive scraper misses a day.
 
-Next-session note: `pipeline/data` is committed and current; `dashboard/data`
-is generated each run (download the latest `dashboard-data` artifact from the
-Actions run, or re-run the pipeline locally after cloning).
+`pipeline/data` is committed and current; `dashboard/data` is generated each
+run (download the latest `dashboard-data` artifact from the Actions run, or
+re-run the pipeline locally after cloning).
 
 ## Licence
 

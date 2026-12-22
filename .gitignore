@@ -11,3 +11,6 @@ __pycache__/
 # editors / OS
 .DS_Store
 *.swp
+
+# generated dashboard feed (built fresh in CI; uploaded as an artifact)
+dashboard/data/

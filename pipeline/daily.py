@@ -18,7 +18,7 @@ from datetime import datetime
 
 from . import store
 from .common import NPT, now_npt, now_utc, read_json, write_json
-from .common import BACKTEST_FILE, DATA
+from .common import BACKTEST_FILE, DASH_DATA
 
 STALE_WEEKDAYS = 3  # trading days without a new candle day before warning
 
@@ -90,8 +90,7 @@ def main(argv=None) -> int:
 
         bt = compute_backtest()
         write_json(BACKTEST_FILE, bt)
-        if "meta" in result:
-            write_json(DATA.parent / "dashboard" / "data" / "backtest.json", bt)
+        write_json(DASH_DATA / "backtest.json", bt)
         if bt:
             s = bt.get("summary") or {}
             print(f"backtest: {s.get('n_obs', 0):,} obs, rank IC {s.get('rank_ic')}, "
@@ -100,10 +99,10 @@ def main(argv=None) -> int:
     st = staleness(store.load_state())
     meta["staleness"] = st
     # keep the feed's meta in sync with the staleness block
-    feed = read_json_any(DATA.parent / "dashboard" / "data" / "meta.json")
+    feed = read_json_any(DASH_DATA / "meta.json")
     if feed:
         feed["staleness"] = st
-        write_json(DATA.parent / "dashboard" / "data" / "meta.json", feed, indent=1)
+        write_json(DASH_DATA / "meta.json", feed, indent=1)
 
     print(f"staleness: latest local day {st['latest_local_day']} | today (NPT) {st['today_npt']} | "
           f"weekdays behind {st['weekdays_behind']}")
