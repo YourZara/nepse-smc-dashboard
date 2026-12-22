@@ -43,3 +43,10 @@ ranks 1..300 and none of the 43 mutual fund symbols; 7 funds were excluded
 debentures and promoter shares remain; stale fund detail files removed; all
 300 rows match the vendored `nepse_smc` screener on every `OUTPUT_COLUMNS`
 field; `SMC_INCLUDE_FUNDS=1` override works.
+
+## 2026-12-22 — Remove privacy-cleanup item from future docs
+
+| Date | Step | File | Purpose | Added | Removed |
+|------|------|------|---------|-------|---------|
+| 2026-12-22 | docs | docs/future.md | Remove privacy-cleanup section; renumber remaining items | +9 | -28 |
+| 2026-12-22 | log | Journal.md | This entry | +7 | -0 |

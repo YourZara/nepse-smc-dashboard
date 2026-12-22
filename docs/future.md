@@ -6,26 +6,7 @@ priority order.
 
 ---
 
-## 1. Security & privacy cleanup — high priority
-
-Two commits in the public repository carry the owner's personal email in their
-author/committer metadata instead of the GitHub noreply address. The code,
-Actions logs, artifacts, Pages feed and backup tarball were scanned and contain
-no tokens, passwords, private keys or `.env` files.
-
-Planned fix:
-
-1. Rewrite those two commits with
-   `YourZara <YourZara@users.noreply.github.com>` (requires an explicit
-   history-rewrite approval because it changes public SHAs).
-2. Force-push `main` and re-run the Pages deployment.
-3. Set repository-local git identity to the noreply address so future manual
-   commits cannot repeat the leak.
-
-Acceptance: `git log --format='%ae'` shows only the noreply or
-`github-actions[bot]` addresses.
-
-## 2. Holiday-aware staleness and self-heal — medium
+## 1. Holiday-aware staleness and self-heal — medium
 
 `pipeline/daily.py` counts calendar weekdays, not NEPSE trading days. A market
 holiday stretch of 3+ weekdays makes the feed look stale, returns exit code `3`
@@ -43,7 +24,7 @@ Planned fix:
 Acceptance: a long holiday produces **AWAITING SESSION**, not **STALE**, and the
 workflow stays green.
 
-## 3. Automatic archive self-heal — optional
+## 2. Automatic archive self-heal — optional
 
 Add the `ARCHIVE_TOKEN` repository secret (fine-grained PAT with **Actions:
 write** on `jagdishsah126/nepse-floorsheet-archive`). Without it,
@@ -52,7 +33,7 @@ write** on `jagdishsah126/nepse-floorsheet-archive`). Without it,
 Acceptance: a deliberately missed archive day is dispatched and recovered
 without manual intervention.
 
-## 4. Refresh the backtest automatically — optional
+## 3. Refresh the backtest automatically — optional
 
 `pipeline/data/backtest.json` is copied on every run but only recomputed on
 request (`backtest=true` or `--backtest`). It currently covers 11 scoring dates
@@ -67,7 +48,7 @@ Options:
 
 Acceptance: the tab never shows a stale sample without saying so.
 
-## 5. Surface odd-lot / block share — optional
+## 4. Surface odd-lot / block share — optional
 
 `pipeline/signals.py` computes `odd_lot_share_pct`, `block_share_pct` and
 `median_qty`, but profiles exist only for days rebuilt from raw floorsheets
@@ -83,7 +64,7 @@ Options:
 
 Acceptance: the UI and docs describe the same coverage.
 
-## 6. Score-history chart — waiting on data
+## 5. Score-history chart — waiting on data
 
 `pipeline/data/snapshots/` now receives one compact snapshot per run (rolling
 60 sessions). The History tab has a placeholder panel. Once several sessions
@@ -91,7 +72,7 @@ exist, chart the watchlist's score distribution / top-10 score over time.
 
 Acceptance: a 60-session score-history chart backed only by real snapshots.
 
-## 7. Mutual fund list maintenance — low
+## 6. Mutual fund list maintenance — low
 
 `pipeline/universe.py` is a static snapshot of active NEPSE mutual fund schemes
 (43 symbols as of 2026-12-22). New schemes must be added manually. Options:
@@ -104,7 +85,7 @@ Acceptance: a 60-session score-history chart backed only by real snapshots.
 Acceptance: a new mutual fund scheme is excluded without a code change, or the
 maintenance step is documented and tested.
 
-## 8. Optional instrument filters — product decision
+## 7. Optional instrument filters — product decision
 
 The current exclusion is **mutual funds only**. Debentures (e.g. `SBID2090`,
 `PBD93`) and promoter shares (e.g. `HBLPO`, `CZBILP`) remain in the watchlist.
@@ -114,14 +95,14 @@ requested.
 
 Acceptance: a documented universe rule that matches what is actually traded.
 
-## 9. Documentation corrections — low
+## 8. Documentation corrections — low
 
 - README says “396 of the 446” archived days lack trade timestamps; the live
   data is **402 of 447** (45 exact days).
 - Align the odd-lot/block wording with actual coverage (see §5).
 - Keep `docs/howto.md` and the Method tab in sync when features change.
 
-## 10. Verification hardening — optional
+## 9. Verification hardening — optional
 
 - Add a small test for `pipeline/universe.py` (funds excluded, companies with
   fund-like tickers kept, `SMC_INCLUDE_FUNDS=1` override).
