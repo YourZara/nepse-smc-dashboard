@@ -513,5 +513,7 @@
   "2026-12-23": "1242cb9a6a9c0da9e4c40f1a33589f3760008142"
  },
  "runs": [],
- "last_ingest_utc": "2026-12-23T21:45:14.617091+00:00"
+ "last_ingest_utc": "2026-12-24T22:36:24.611403+00:00",
+ "archive_latest_day": "2026-12-23",
+ "archive_summary_latest_day": "2026-12-23"
 }
