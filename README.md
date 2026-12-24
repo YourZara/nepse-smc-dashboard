@@ -39,10 +39,13 @@ For each trading day the pipeline:
    days (stored in `pipeline/data/profiles`, not yet shown in the UI),
    cumulative broker positions, first-seen brokers and structure event markers.
 5. Excludes NEPSE **mutual fund schemes** from the watchlist, CSV, snapshots
-   and backtest (`pipeline/universe.py`); debentures and promoter shares remain.
-6. Emits JSON/CSV for the dashboard and a rolling 60-day score backtest (rank
-   IC and top-decile forward returns) that is explicitly labelled as an
-   in-sample heuristic check.
+   and backtest (`pipeline/universe.py`); debentures and promoter shares remain,
+   with best-effort `instrument` labels and an optional **Equities only** UI
+   filter.
+6. Emits JSON/CSV for the dashboard, a rolling 60-day score backtest (rank IC
+   and top-decile forward returns, refreshed automatically every ~5 sessions
+   or 7 days), score-history snapshots, and fills recent snapshot gaps when a
+   late archive day arrives.
 
 Scores are a screening aid built on limited and partly approximated data.
 **Nothing here is investment advice.**
@@ -58,11 +61,12 @@ pipeline/              daily updater and dashboard-feed builder
   run.py               scoring + dashboard data feed
   backtest.py          rolling forward-return check of the score
   universe.py          mutual fund exclusion list
-  daily.py             CLI entry point + staleness exit code + self-heal hook
+  daily.py             CLI entry point + staleness exit code + archive wait/auto backtest
 vendor/nepse_smc/      vendored MIT toolkit from the archive's smc branch
 dashboard/             static site (index.html + generated data/)
 docs/                  how-to guide and future work
-.github/workflows/     GitHub Actions automation
+tests/                 offline unit tests (unittest)
+.github/workflows/     GitHub Actions automation (update + tests)
 ```
 
 ## Local usage
@@ -76,9 +80,13 @@ SMC_CREDIT=0 python -m pipeline.daily               # ingest + scan + write feed
 SMC_CREDIT=0 python -m pipeline.daily --backtest    # recompute the backtest
 ```
 
-Exit code `3` means the local data is stale (no new archive day for 3+ weekdays).
-The workflow can dispatch the archive's `recover_date` workflow when its scheduled
-scraper misses a day.
+Exit code `3` means the local data is stale: the local session is behind the
+archive, the local Summary window lags, or the archive scraper has been failing
+for 3+ weekdays. Long market holidays with a healthy archive scraper show
+**AWAITING SESSION**, not stale. Run the offline test suite with
+`python -m unittest discover -s tests -v` (also run in CI by `tests.yml`).
+The workflow can dispatch the archive's `recover_date` workflow when its
+scheduled scraper misses a day.
 
 ## Data caveats
 
@@ -97,19 +105,22 @@ generated `dashboard/data/` feed:
 
 - **Watchlist**: searchable, sortable, filterable table of all screened stocks
   (mutual fund schemes are excluded; 302 stocks on 2026-12-23) with score,
-  structure, top accumulator, concentration, turnover and flags; pagination;
-  full `watchlist.csv` download plus filtered CSV export.
+  structure, top accumulator, concentration, turnover, instrument labels
+  (equity / promoter / debenture), and flags; pagination; full `watchlist.csv`
+  download plus filtered CSV export; optional **Equities only** filter.
 - **Symbol drawer**: SVG candlestick chart (proxy vs exact-only toggle) with
   PDH/PDL/PWH/PWL, FVG/OB, liquidity and structure levels and BOS/CHoCH markers;
   signal snapshot; cumulative broker buy/sell tables; new brokers.
 - **History · 60d**: rolling market turnover/breadth chart and table computed
-  from daily candles; per-run score snapshots accumulate in
-  `pipeline/data/snapshots/` for future score history.
+  from daily candles, plus a score-history chart built from accumulated
+  `pipeline/data/snapshots/` (recent gaps are backfilled when a late archive
+  day arrives).
 - **Backtest**: rank IC and forward-5-session decile returns per scoring date
-  (from `pipeline/data/backtest.json`), clearly labelled as in-sample.
+  (from `pipeline/data/backtest.json`), refreshed automatically every ~5
+  sessions / 7 days and clearly labelled as in-sample.
 - **Method & caveats**: how the score is built and the proxy-OHLC caveat.
 
-## Roadmap / state (as of 2026-12-22)
+## Roadmap / state (as of 2026-12-24)
 
 - [x] Pipeline + GitHub Actions workflow (`update.yml`): bootstraps from the
       archive candle cache, rebuilds repaired/new floorsheet days, fetches the
@@ -131,9 +142,13 @@ generated `dashboard/data/` feed:
       an in-sample sanity check, not a track record.
 - [x] Feed parity verified against the vendored `nepse_smc` screener: all 300
       non-fund symbols and every `OUTPUT_COLUMNS` field match.
+- [x] 2026-12-24 hardening: holiday-aware staleness + self-heal, bounded
+      archive wait in the workflow, offline unit tests + `tests.yml`, automatic
+      backtest refresh, score-history chart with snapshot backfill, instrument
+      labels + **Equities only** filter, archive contract validation.
 - [ ] Remaining optional work tracked in [`docs/future.md`](docs/future.md)
-      (including `ARCHIVE_TOKEN` self-heal, holiday-aware staleness and
-      backtest refresh).
+      (including `ARCHIVE_TOKEN` self-heal, odd-lot profile coverage and a
+      browser smoke test).
 
 `pipeline/data` is committed and current; `dashboard/data` is generated each
 run (download the latest `dashboard-data` artifact from the Actions run, or

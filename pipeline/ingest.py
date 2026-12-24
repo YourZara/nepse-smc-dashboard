@@ -2,8 +2,8 @@
 
 Strategy
 --------
-1. **Bootstrap once** - download the archive's committed candle cache (4.6 MB,
-   all 446 days) from the ``smc`` branch and split it into one file per day.
+1. **Bootstrap once** - download the archive's committed candle cache (~4.6 MB,
+   all archived days) from the ``smc`` branch and split it into one file per day.
    Cloning the 5.1 GB of floorsheets is never necessary.
 2. **Repair pass** - any day whose blob sha changed upstream is re-downloaded
    from ``Floorsheet/`` and its candles rebuilt. This is what fixes the 10
@@ -234,6 +234,8 @@ def ingest(
 
     st["floorsheet"] = dict(sorted(known_fs.items()))
     st["summary"] = dict(sorted(known_sm.items()))
+    st["archive_latest_day"] = max(fs_idx) if fs_idx else None
+    st["archive_summary_latest_day"] = max(sm_idx) if sm_idx else None
     st["last_ingest_utc"] = pd.Timestamp.utcnow().isoformat()
     store.save_state(st)
 

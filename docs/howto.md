@@ -19,14 +19,15 @@ install Python or run anything locally to use the dashboard.
 |---|---|
 | **CURRENT** (green) | The latest archived session is the most recent expected one. |
 | **AWAITING SESSION** (amber) | The market has closed / a new day has started, but the archive has not published that session yet. The page is showing the last available session. |
-| **STALE** (red) | No new archived session for 3+ weekdays. The archive scraper may have missed a run. |
+| **STALE** (red) | Local data is behind the archive (candles or Summary), or the archive scraper has failed for 3+ weekdays. |
 | **Session YYYY-MM-DD** | The trading day the scores were computed for. |
 | **Generated … NPT** | When the pipeline produced this feed. |
 | Banner | Explains the staleness state and the broker-flow window, number of stocks, mutual funds excluded, and how many archived days have true OHLC. |
 
 A normal evening after the archive scrape shows **CURRENT** with that day's
-session. If you open the page before the scrape, it correctly shows
-**AWAITING SESSION** with the previous session.
+session. If you open the page before the scrape, it shows **AWAITING SESSION**
+with the previous session. A long market holiday also stays amber rather than
+red when the archive's own scraper ran successfully and published nothing.
 
 ## 2. Watchlist tab
 
@@ -47,7 +48,7 @@ of NPR 5,000,000. Mutual fund schemes are excluded (see §8).
 | Column | What it means |
 |---|---|
 | `#` | Rank by combined score (1 = highest) over the filtered stock universe (mutual funds removed). |
-| **Symbol** | NEPSE ticker. The small line underneath shows the participation regime and whether the close is proxy (VWAP) or exact. |
+| **Symbol** | NEPSE ticker. The small line underneath shows the participation regime, whether the close is proxy (VWAP) or exact, and an instrument label when it is not an equity (promoter share or debenture). |
 | **Close** | Latest close. |
 | **Score** | Combined score = 60% broker flow + 40% SMC structure. |
 | **Flow** | Broker-flow component (persistent buyers vs sellers over 20 broker-attributed days). |
@@ -80,6 +81,8 @@ of NPR 5,000,000. Mutual fund schemes are excluded (see §8).
   average (≥1.25×), normal, thin (≤0.6×).
 - **Any turnover** filters by 20-day broker turnover (10M / 50M / 100M / 500M).
 - **Exact close only** keeps stocks whose latest candle has true OHLC.
+- **Equities only** hides promoter shares and debentures (mutual funds are
+  already excluded from the feed).
 - **Reset** clears every filter.
 - **Full CSV** downloads the complete current watchlist.
 - **Export filtered** downloads only the rows that match the current filters.
@@ -128,9 +131,11 @@ the whole market.
 - **Daily market history table** — the latest 20 sessions with turnover,
   symbol count, advancers/decliners, median return, top-5 share and exact-close
   percentage.
-- **Score history** — the pipeline appends one compact score snapshot per run
-  to `pipeline/data/snapshots/`. The panel starts empty on 2026-12-21 and fills
-  in as sessions accumulate; it is intentionally not back-filled.
+- **Score history** — charts the watchlist average and top combined score from
+  one compact snapshot per scoring session in `pipeline/data/snapshots/`
+  (rolling 60 sessions). Snapshots begin on 2026-12-21; nothing earlier is
+  fabricated. If a late archive day arrives, recent missing snapshots (for
+  example 2026-12-22) are backfilled by re-scoring that session.
 
 ## 5. Backtest tab
 
@@ -150,14 +155,18 @@ This is an **in-sample sanity check**, not a track record: most of the sample
 uses proxy closes, the 5-day horizons overlap, and the score is a heuristic.
 Read the warning banner before drawing conclusions.
 
-### Refresh the backtest
+### Backtest refresh
 
-The feed copies the latest `pipeline/data/backtest.json` on every run, but it is
-only recomputed when you ask for it:
+The daily run refreshes `pipeline/data/backtest.json` automatically once the
+newest scorable date is about 5 sessions behind or the file is 7 days old. The
+Backtest tab shows an amber note if it is more than 10 days old. To force an
+immediate refresh:
 
 - GitHub → **Actions** → **Update NEPSE SMC data** → **Run workflow** →
   set `backtest = true`, or
 - locally: `SMC_CREDIT=0 python -m pipeline.daily --backtest`.
+
+Use `--no-backtest` to skip automatic refresh for a local run.
 
 ## 6. Method & caveats tab
 
@@ -172,22 +181,28 @@ OHLC. The UI marks proxy data everywhere.
 ## 7. How updates work
 
 1. The archive scraper publishes the day's floorsheet and Summary files.
-2. This repository's Action downloads only new/repaired days, rebuilds candles,
-   runs the SMC scan, writes the dashboard feed and the score snapshot.
+2. This repository's Action waits briefly (up to 15 minutes) for both files if
+   the archive is still publishing. It stops early when the archive's scraper
+   already succeeded with no new session (a holiday), then downloads only
+   new/repaired days, rebuilds candles, runs the SMC scan, writes the dashboard
+   feed and the score snapshot, and refreshes the backtest when due.
 3. The Action commits `pipeline/data`, uploads the `dashboard-data` artifact and
-   deploys `dashboard/` to GitHub Pages.
+   deploys `dashboard/` to GitHub Pages. Exit code `3` marks genuine staleness
+   (local lag or archive outage) instead of deploying silently.
 
 You can trigger it manually from **Actions → Update NEPSE SMC data → Run
-workflow**. A run takes about a minute when the archive is healthy.
+workflow**. A run is usually about a minute plus any archive wait.
 
 ### Optional: automatic archive self-heal
 
-`pipeline/selfheal.py` can ask the archive to recover a missing date, but only
-if this repository has an `ARCHIVE_TOKEN` secret: a fine-grained PAT with
-**Actions: write** (workflow dispatch) on
-`jagdishsah126/nepse-floorsheet-archive`. Without it, the step logs a notice and
-skips. This is optional; the dashboard still updates normally when the archive
-is healthy.
+`pipeline/selfheal.py` can ask the archive to recover a missing recent trading
+weekday, but only if this repository has an `ARCHIVE_TOKEN` secret: a
+fine-grained PAT with **Actions: write** (workflow dispatch) on
+`jagdishsah126/nepse-floorsheet-archive`. It skips weekends, days the archive
+already published, and weekdays where the archive scraper completed
+successfully without publishing (holidays). Without the secret, the step logs
+a notice and skips. This is optional; the dashboard still updates normally when
+the archive is healthy.
 
 ## 8. Mutual funds are excluded
 
@@ -195,7 +210,8 @@ The watchlist, CSV, score snapshots, symbol detail files and backtest exclude
 NEPSE mutual fund schemes because they are not traded here. The list is in
 `pipeline/universe.py` and is a snapshot of active schemes as of 2026-12-22.
 Debentures and promoter shares are **not** mutual funds and remain in the
-universe.
+universe, with best-effort `instrument` labels (`equity`, `promoter`,
+`debenture`); tick **Equities only** to hide them in the watchlist.
 
 - When NEPSE lists a new mutual fund scheme, add its symbol to
   `MUTUAL_FUND_SYMBOLS` in `pipeline/universe.py` and commit.
@@ -216,11 +232,14 @@ python -m pip install -r requirements.txt
 # Rebuild the feed from the committed data (no downloads, no backtest):
 SMC_CREDIT=0 python -m pipeline.daily --no-ingest --no-backtest
 
-# Full update: fetch new archive days, scan, write feed:
+# Full update: fetch new archive days, scan, write feed, auto-refresh backtest:
 SMC_CREDIT=0 python -m pipeline.daily
 
-# Recompute the backtest:
+# Force the backtest now:
 SMC_CREDIT=0 python -m pipeline.daily --backtest
+
+# Offline unit tests (no network):
+python -m unittest discover -s tests -v
 
 # Serve the static page (fetch() needs HTTP, not file://):
 cd dashboard && python -m http.server 8765
@@ -229,27 +248,30 @@ cd dashboard && python -m http.server 8765
 
 `--dry-run` reports what would be fetched without changing anything.
 `--full` rebuilds every candle and summary. `--ingest-only` fetches data without
-scanning.
+scanning. `--wait-archive 15` waits for today's archive files before ingesting.
+`--no-backtest` disables automatic backtest refresh.
 
-Exit code `3` means the pipeline considers the data stale.
+Exit code `3` means the pipeline considers the data stale (behind the archive,
+Summary lag, or archive scraper outage).
 
 ## 10. Troubleshooting
 
 | Symptom | Likely cause / fix |
 |---|---|
 | Page stuck on “Loading data…” | You opened `index.html` directly. Serve the folder over HTTP (`python -m http.server`) or use the live GitHub Pages URL. |
-| **STALE** banner | Archive scraper missed days, or a long market holiday. Check the archive repo's Actions. |
+| **STALE** banner | Local data is behind the archive or the archive scraper has failed for several weekdays. Check the archive repo's Actions; a long holiday with a healthy scraper stays amber. |
 | **AWAITING SESSION** | Normal before the evening scrape; today's floorsheet is not published yet. |
 | A symbol is missing | It may be a mutual fund (excluded), below the NPR 5M turnover floor, or have fewer than 12 candle days. |
 | Chart shows faded bars | Those days are proxy candles (`close = VWAP`). Use **Exact OHLC only** to hide them. |
-| Backtest says unavailable | Run the workflow with `backtest=true`, or run locally with `--backtest`. |
+| Backtest says unavailable | The daily run refreshes it automatically when due; to force it, run the workflow with `backtest=true` or locally with `--backtest`. |
 | Pages shows an old build | Check the latest Action run; a failed run does not deploy. |
 | New mutual fund still appears | Add its symbol to `pipeline/universe.py` and rerun. |
 
 ## 11. Files and attribution
 
 - `pipeline/` — ingestion, storage, scoring, feed and backtest.
-- `pipeline/universe.py` — mutual fund exclusion list.
+- `pipeline/universe.py` — mutual fund exclusion list and instrument labels.
+- `tests/` — offline unit tests run by `.github/workflows/tests.yml`.
 - `dashboard/index.html` — the whole static UI (inline CSS/JS, no CDN).
 - `pipeline/data/` — committed candles, summaries, profiles, state, snapshots,
   backtest.

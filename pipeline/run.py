@@ -33,7 +33,7 @@ from .signals import (
     structure_events,
     turnover_regime,
 )
-from .universe import MUTUAL_FUND_SYMBOLS, include_funds
+from .universe import MUTUAL_FUND_SYMBOLS, classify_symbol, include_funds
 
 # --------------------------------------------------------------------------- helpers
 
@@ -155,7 +155,7 @@ def market_history(candles: pd.DataFrame, days: int = 60) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- build
-def run_scan(backtest: bool = False) -> dict:
+def run_scan(end: str | None = None, write_feed: bool = True) -> dict:
     setup_vendor()
     from nepse_smc.broker_flow import load_broker_window, flow_summary
     from nepse_smc.candles import load_candles
@@ -176,7 +176,6 @@ def run_scan(backtest: bool = False) -> dict:
         raise RuntimeError("no candles - run ingest first")
     candles = store.load_all_candles(candle_days)
 
-    end = None
     candle_dates = sorted(candles["date"].unique())
 
     # Summary window: the vendored loader expects dense CSVs on disk. We write
@@ -270,6 +269,7 @@ def run_scan(backtest: bool = False) -> dict:
             "swing_high_level": proxy.get("last_swing_high_level"),
             "swing_low_level": proxy.get("last_swing_low_level"),
         }
+        row["instrument"] = classify_symbol(sym)
         row["combined_score"] = round(0.60 * row["flow_score"] + 0.40 * row["smc_score"], 2)
         row["tags"] = _tags(f.to_dict(), proxy, exact)
         for k, v in prev.items():
@@ -284,16 +284,17 @@ def run_scan(backtest: bool = False) -> dict:
         wl.append(_json_row(row))
 
         # per-symbol detail for the side panel (small; fetch on demand)
-        details[sym] = {
-            "bar_count": int(len(hist)),
-            "bars": _strip_index(hist, DISPLAY_BARS),
-            "exact_bars": _strip_index(exact_hist, DISPLAY_BARS),
-            "events": structure_events(hist, DEFAULT_SWING_LENGTH),
-            "momentum": dm,
-            "proxy": {k: _clean_num(v) for k, v in proxy.items() if k not in ("bars",)},
-            "exact": {k: _clean_num(v) for k, v in (exact or {}).items()} if exact else None,
-            "holes": holes_for(hist),
-        }
+        if write_feed:
+            details[sym] = {
+                "bar_count": int(len(hist)),
+                "bars": _strip_index(hist, DISPLAY_BARS),
+                "exact_bars": _strip_index(exact_hist, DISPLAY_BARS),
+                "events": structure_events(hist, DEFAULT_SWING_LENGTH),
+                "momentum": dm,
+                "proxy": {k: _clean_num(v) for k, v in proxy.items() if k not in ("bars",)},
+                "exact": {k: _clean_num(v) for k, v in (exact or {}).items()} if exact else None,
+                "holes": holes_for(hist),
+            }
 
     wl = pd.DataFrame(wl)
     if wl.empty:
@@ -328,15 +329,7 @@ def run_scan(backtest: bool = False) -> dict:
 
     # ---- write files -----------------------------------------------------
     records = wl.to_dict(orient="records")
-    # 1. full watchlist for the browser + a directly downloadable CSV
-    write_json(DASH_DATA / "watchlist.json", {"meta": meta, "rows": records})
-    wl.to_csv(DASH_DATA / "watchlist.csv", index=False)
-    (DASH_DATA / "watchlist.json.gz").unlink(missing_ok=True)
-    # 2. rolling market breadth/turnover history (60 trading days)
-    write_json(DASH_DATA / "history.json", {"days": market_history(c, 60)})
-    # 3. per-symbol detail files (fetched on demand)
-    _write_symbol_files(details)
-    # 4. append today's compact score snapshot for future score history
+    # 1. append this scoring session's compact snapshot for score history
     snapshot = {
         "date": date_label,
         "generated_utc": meta["generated_utc"],
@@ -358,7 +351,20 @@ def run_scan(backtest: bool = False) -> dict:
     write_json(SNAPSHOTS_DIR / f"{date_label}.json", snapshot)
     for p in sorted(SNAPSHOTS_DIR.glob("*.json"))[:-60]:
         p.unlink(missing_ok=True)
-    # 5. backtest (precomputed, not every run)
+    if not write_feed:
+        return {"meta": meta, "rows": records, "details": {}}
+
+    # 2. full watchlist for the browser + a directly downloadable CSV
+    write_json(DASH_DATA / "watchlist.json", {"meta": meta, "rows": records})
+    wl.to_csv(DASH_DATA / "watchlist.csv", index=False)
+    (DASH_DATA / "watchlist.json.gz").unlink(missing_ok=True)
+    # 3. rolling market breadth/turnover history (60 trading days)
+    write_json(DASH_DATA / "history.json", {"days": market_history(c, 60)})
+    # 4. per-symbol detail files (fetched on demand)
+    _write_symbol_files(details)
+    # 5. score-history chart feed built from all accumulated snapshots
+    write_scores_history()
+    # 6. backtest (precomputed, not every run)
     bt = read_json(BACKTEST_FILE)
     if bt:
         meta["backtest"] = bt.get("summary", {})
@@ -366,6 +372,77 @@ def run_scan(backtest: bool = False) -> dict:
     write_json(DASH_DATA / "meta.json", {**meta, "backtest_available": bool(bt)}, indent=1)
 
     return {"meta": meta, "rows": records, "details": details}
+
+
+def write_scores_history() -> dict:
+    """Summarize all accumulated snapshot files into dashboard/data/scores.json."""
+    sessions = []
+    for p in sorted(SNAPSHOTS_DIR.glob("*.json")):
+        s = read_json(p) or {}
+        rows = s.get("rows") or []
+        if not rows:
+            continue
+        scores = [float(r.get("combined_score")) for r in rows
+                  if r.get("combined_score") is not None]
+        flows = [float(r.get("flow_score")) for r in rows if r.get("flow_score") is not None]
+        smcs = [float(r.get("smc_score")) for r in rows if r.get("smc_score") is not None]
+        top = min(rows, key=lambda r: r.get("rank") or 10**9)
+        top10 = sorted(scores, reverse=True)[:10]
+        scores_sorted = sorted(scores)
+        if len(scores_sorted) % 2:
+            median = scores_sorted[len(scores_sorted) // 2] if scores_sorted else None
+        elif scores_sorted:
+            median = (scores_sorted[len(scores_sorted) // 2 - 1] + scores_sorted[len(scores_sorted) // 2]) / 2
+        else:
+            median = None
+        sessions.append({
+            "date": s.get("date") or p.name[:10],
+            "count": len(rows),
+            "avg_score": round(sum(scores) / len(scores), 2) if scores else None,
+            "median_score": round(median, 2) if scores else None,
+            "top_score": round(max(scores), 2) if scores else None,
+            "top_symbol": top.get("symbol"),
+            "top10_avg": round(sum(top10) / len(top10), 2) if top10 else None,
+            "avg_flow": round(sum(flows) / len(flows), 2) if flows else None,
+            "avg_smc": round(sum(smcs) / len(smcs), 2) if smcs else None,
+        })
+    feed = {"sessions": sessions}
+    if DASH_DATA.is_dir():
+        write_json(DASH_DATA / "scores.json", feed)
+    return feed
+
+
+SNAPSHOT_BACKFILL_LOOKBACK = 5
+
+
+def backfill_missing_snapshots(lookback: int = SNAPSHOT_BACKFILL_LOOKBACK) -> list[str]:
+    """Re-score recent sessions that have candles/summaries but no snapshot yet.
+
+    Only fills gaps after the first snapshot already exists (never fabricates
+    snapshots before the feature started) and only scans the last few sessions.
+    """
+    days = store.candle_days()
+    if not days:
+        return []
+    existing = sorted(p.name[:10] for p in SNAPSHOTS_DIR.glob("*.json"))
+    if not existing:
+        return []
+    earliest = existing[0]
+    candidates = [d for d in days if earliest <= d <= days[-1]][-lookback:]
+    missing = [d for d in candidates
+               if not (SNAPSHOTS_DIR / f"{d}.json").exists()
+               and store.summary_path(d).exists()]
+    filled = []
+    for d in missing:
+        try:
+            run_scan(end=d, write_feed=False)
+            filled.append(d)
+            print(f"snapshot backfill: {d}")
+        except Exception as exc:
+            print(f"snapshot backfill skipped {d}: {exc}")
+    if filled:
+        write_scores_history()
+    return filled
 
 
 def holes_for(hist: pd.DataFrame) -> list[str]:

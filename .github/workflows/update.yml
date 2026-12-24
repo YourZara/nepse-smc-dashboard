@@ -50,9 +50,9 @@ jobs:
         shell: bash
         run: |
           if [ "${{ inputs.backtest }}" = "true" ]; then
-            python -m pipeline.daily --backtest
+            python -m pipeline.daily --backtest --wait-archive 15
           else
-            python -m pipeline.daily --no-backtest
+            python -m pipeline.daily --wait-archive 15
           fi
 
       - name: Self-heal missing archive days

@@ -19,6 +19,7 @@ Notes:
 from __future__ import annotations
 
 import os
+import re
 
 # Active NEPSE mutual fund schemes (security master as of 2026-12-22).
 MUTUAL_FUND_SYMBOLS: frozenset[str] = frozenset({
@@ -66,6 +67,28 @@ MUTUAL_FUND_SYMBOLS: frozenset[str] = frozenset({
     "SIGS3",    # Siddhartha Investment Growth Scheme 3
     "SLCF",     # Sanima Large Cap Fund
 })
+
+
+# Equity tickers that happen to end in P/PO (not promoter shares).
+_EQUITY_SUFFIX_EXCEPTIONS = frozenset({"NADEP"})
+
+
+def classify_symbol(symbol: str) -> str:
+    """Best-effort instrument class from the ticker alone.
+
+    Returns ``mutual_fund``, ``promoter``, ``debenture`` or ``equity``.
+    Debentures/bonds carry a series number (e.g. SBID2090, PBD93, GBILD84/85);
+    promoter shares use the PO/P suffix (e.g. HBLPO, CZBILP). This is a
+    labelling aid for optional UI filtering, not a trading classification.
+    """
+    s = str(symbol).upper()
+    if s in MUTUAL_FUND_SYMBOLS:
+        return "mutual_fund"
+    if s.endswith(("PO", "P")) and s not in _EQUITY_SUFFIX_EXCEPTIONS:
+        return "promoter"
+    if re.search(r"\d", s):
+        return "debenture"
+    return "equity"
 
 
 def include_funds() -> bool:

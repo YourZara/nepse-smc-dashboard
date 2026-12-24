@@ -183,6 +183,7 @@
           <option value="500000000">≥ 500M</option>
         </select>
         <label class="check"><input id="exactonly" type="checkbox"> Exact close only</label>
+        <label class="check"><input id="equitiesonly" type="checkbox"> Equities only</label>
         <button id="reset" class="btn small">Reset</button>
         <a class="btn small" href="data/watchlist.csv" download>Full CSV</a>
         <button id="export" class="btn small">Export filtered</button>
@@ -220,8 +221,9 @@
         </div>
       </section>
       <section class="panel">
-        <div class="panel-head"><h2>Score history</h2></div>
-        <div style="padding:14px" id="snapshot-note" class="muted"></div>
+        <div class="panel-head"><h2>Score history</h2><span class="muted" style="font-size:12px">avg / top combined score</span></div>
+        <div style="padding:10px 12px 6px"><div id="score-history-chart" class="chart"></div></div>
+        <div style="padding:0 14px 14px" id="snapshot-note" class="muted"></div>
       </section>
     </div>
     <section class="panel" style="margin-top:12px">
@@ -252,7 +254,7 @@
         <li><b>Previous day / week high-low</b> and whether today broke them.</li>
         <li><b>Participation regime</b>: today's turnover versus its trailing 20-session average (spike ≥2×, above average ≥1.25×, thin ≤0.6×).</li>
         <li><b>Odd-lot / block share</b> of the latest floorsheet contracts (profiles are stored for rebuilt floorsheet days; not yet charted).</li>
-        <li><b>Stock universe</b>: NEPSE mutual fund schemes are excluded from the watchlist, CSV, snapshots and backtest (the current list lives in <code>pipeline/universe.py</code>). Debentures and promoter shares remain because only mutual funds were excluded. Set <code>SMC_INCLUDE_FUNDS=1</code> for a debugging run that keeps them.</li>
+        <li><b>Stock universe</b>: NEPSE mutual fund schemes are excluded from the watchlist, CSV, snapshots and backtest (the current list lives in <code>pipeline/universe.py</code>). Debentures and promoter shares remain, tagged with a best-effort <code>instrument</code> label (<code>equity</code> / <code>promoter</code> / <code>debenture</code>); use the optional <b>Equities only</b> filter to hide them. Set <code>SMC_INCLUDE_FUNDS=1</code> for a debugging run that keeps mutual funds.</li>
         <li><b>Flags</b>: top-5 concentration ≥70%, single-day accumulator, turnover spike, new brokers, broken prior high/low, proxy close.</li>
       </ul>
       <h3>Honest data caveats</h3>
@@ -296,9 +298,9 @@ const safeSym = s => String(s ?? "").replace(/[^A-Za-z0-9_-]/g, "_");
 const scoreColor = s => { const v = Math.max(0,Math.min(100,Number(s)||0)); return `hsl(${Math.round(v*1.2)} 62% 47%)`; };
 
 const state = {
-  meta:null, rows:[], filtered:[], history:[], tab:"watchlist",
+  meta:null, rows:[], filtered:[], history:[], scores:[], tab:"watchlist",
   sort:{key:"rank",dir:1}, page:1, pageSize:50,
-  filters:{q:"",minScore:0,structure:"all",participation:"all",exact:false,minTurnover:0},
+  filters:{q:"",minScore:0,structure:"all",participation:"all",exact:false,equityOnly:false,minTurnover:0},
   detailRow:null, detail:null, chartExact:false, showSMC:true, showPrev:true,
   backtest:undefined
 };
@@ -318,14 +320,16 @@ function showError(err){
 async function boot(){
   bindUI();
   try{
-    const [meta, wl, hist] = await Promise.all([
+    const [meta, wl, hist, scores] = await Promise.all([
       getJSON("data/meta.json"),
       getJSON("data/watchlist.json"),
-      getJSON("data/history.json").catch(() => ({days:[]}))
+      getJSON("data/history.json").catch(() => ({days:[]})),
+      getJSON("data/scores.json").catch(() => ({sessions:[]}))
     ]);
     state.meta = meta;
     state.rows = wl.rows || [];
     state.history = hist.days || [];
+    state.scores = scores.sessions || [];
     renderHeader();
     renderBanner();
     renderStats();
@@ -445,6 +449,7 @@ function applyFilters(resetPage=true){
     }
     if(f.participation !== "all" && r.participation !== f.participation) return false;
     if(f.exact && !r.close_exact) return false;
+    if(f.equityOnly && (r.instrument || "equity") !== "equity") return false;
     if(f.minTurnover && Number(r.turnover||0) < Number(f.minTurnover)) return false;
     return true;
   });
@@ -506,7 +511,7 @@ function renderTable(){
     const conc = Number(r.top5_turnover_share_pct)||0;
     return `<tr data-sym="${esc(r.symbol)}" tabindex="0">
       <td class="num hide-sm muted">${r.rank ?? ""}</td>
-      <td class="sym">${esc(r.symbol)}<div class="sub">${esc(r.participation||"")}${r.close_exact===false?" · proxy":""}</div></td>
+      <td class="sym">${esc(r.symbol)}<div class="sub">${esc(r.participation||"")}${r.close_exact===false?" · proxy":""}${r.instrument && r.instrument!=="equity"?" · "+esc(r.instrument):""}</div></td>
       <td class="num">${fmt(r.close,2)}</td>
       <td class="num"><span class="score-pill" style="--c:${scoreColor(score)}"><b>${fmt(score,1)}</b><i style="width:${Math.max(2,Math.min(100,score))}%"></i></span></td>
       <td class="num hide-sm">${fmt(r.flow_score,1)}</td>
@@ -815,6 +820,38 @@ function renderHistoryChart(container, days){
   container.appendChild(svg);
 }
 
+function renderScoreHistoryChart(container, sessions){
+  if(!container) return;
+  container.innerHTML = "";
+  if(!sessions || !sessions.length){ container.innerHTML = `<div class="empty">No score snapshots recorded yet.</div>`; return; }
+  const width = Math.max(260, container.clientWidth || 380), H = 220;
+  const padL = 8, padR = 34, padT = 14, padB = 26;
+  const plotW = width - padL - padR, plotH = H - padT - padB;
+  const n = sessions.length;
+  const xAt = i => n === 1 ? padL + plotW/2 : padL + plotW * i/(n-1);
+  const yAt = v => padT + (1 - Math.max(0,Math.min(100,Number(v)||0))/100) * plotH;
+  const svg = svgEl("svg",{viewBox:`0 0 ${width} ${H}`,width:"100%",height:"auto",role:"img","aria-label":"score history"});
+  [0,50,100].forEach(v => {
+    const yy = yAt(v);
+    svg.appendChild(svgEl("line",{x1:padL,y1:yy,x2:width-padR,y2:yy,stroke:"#1b2838"}));
+    svg.appendChild(svgEl("text",{x:width-padR+6,y:yy+3,fill:"#66758a","font-size":"10"}, String(v)));
+  });
+  const drawSeries = (key, color) => {
+    const pts = sessions.map((s,i) => [xAt(i), yAt(s[key])]);
+    if(n > 1) svg.appendChild(svgEl("polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:color,"stroke-width":1.8,opacity:.9}));
+    sessions.forEach((s,i) => {
+      const c = svgEl("circle",{cx:pts[i][0],cy:pts[i][1],r:n===1?4:3,fill:color,stroke:"#0b1017","stroke-width":1});
+      c.appendChild(svgEl("title",{}, `${s.date} · ${key === "top_score" ? "top" : "avg"} ${fmt(s[key],1)} · ${fmtInt(s.count)} symbols`));
+      svg.appendChild(c);
+    });
+  };
+  drawSeries("avg_score", "#58a6ff");
+  drawSeries("top_score", "#3fb950");
+  const xIdxs = Array.from(new Set([0, Math.floor((n-1)/2), n-1]));
+  xIdxs.forEach(i => svg.appendChild(svgEl("text",{x:xAt(i),y:H-8,fill:"#66758a","font-size":"10","text-anchor":i===0?"start":i===n-1?"end":"middle"}, dateShort(sessions[i].date))));
+  container.appendChild(svg);
+}
+
 /* --------------------------------------------------------------- history */
 function renderHistory(){
   const days = state.history;
@@ -831,6 +868,7 @@ function renderHistory(){
     <div class="stat"><div class="k">Busiest session</div><div class="v">${esc(best.date)}</div><div class="s">${fmt(best.turnover_bn,2)}B turnover</div></div>
     <div class="stat"><div class="k">Exact closes</div><div class="v">${pct(last.exact_pct,0)}</div><div class="s">latest session</div></div>`;
   renderHistoryChart($("#history-chart"), days);
+  renderScoreHistoryChart($("#score-history-chart"), state.scores);
   const recent = days.slice(-20).reverse();
   $("#history-body").innerHTML = recent.map(d => `<tr>
     <td>${esc(d.date)}</td><td class="num">${fmt(d.turnover_bn,2)}B</td><td class="num">${fmtInt(d.symbols)}</td>
@@ -838,7 +876,13 @@ function renderHistory(){
     <td class="num" style="color:${Number(d.median_ret_pct)>=0?"var(--green)":"var(--red)"}">${fmt(d.median_ret_pct,2)}%</td>
     <td class="num">${fmt(d.top5_share_pct,1)}%</td><td class="num">${fmt(d.exact_pct,0)}%</td>
   </tr>`).join("");
-  $("#snapshot-note").innerHTML = `The pipeline now appends a compact <b>score snapshot</b> for every run to <code>pipeline/data/snapshots/</code> (rolling 60 sessions). Once a few sessions have accumulated, this panel will chart how the screen itself evolves. Price and market history above already covers the full 60-day window.`;
+  const ss = state.scores || [];
+  if(ss.length){
+    const lastS = ss[ss.length-1];
+    $("#snapshot-note").innerHTML = `Blue = watchlist average score, green = top score, from <b>${ss.length}</b> recorded session${ss.length===1?"":"s"} (${esc(ss[0].date)} → ${esc(lastS.date)}). Latest: average <b>${fmt(lastS.avg_score,1)}</b>, top <b>${fmt(lastS.top_score,1)}</b> (${esc(lastS.top_symbol||"—")}). One snapshot is stored per scoring session.`;
+  }else{
+    $("#snapshot-note").textContent = "No score snapshots recorded yet. They are appended automatically on each scoring run.";
+  }
 }
 
 /* -------------------------------------------------------------- backtest */
@@ -854,7 +898,7 @@ async function renderBacktest(){
     box.innerHTML = `<section class="panel" style="padding:22px">
       <h2 style="margin-top:0">Backtest not available yet</h2>
       <p class="muted">${esc(bt && bt.error ? bt.error : "No backtest has been computed for this feed.")}</p>
-      <p>The backtest re-scores historical dates using only data available at the time and compares the score with the following 5-session return. Run it once with:</p>
+      <p>The backtest re-scores historical dates using only data available at the time and compares the score with the following 5-session return. It refreshes automatically as new forward sessions accumulate; to force a refresh now:</p>
       <ul class="muted"><li>GitHub Actions → <b>Update NEPSE SMC data</b> → Run workflow → <code>backtest = true</code>, or</li>
       <li>locally: <code>SMC_CREDIT=0 python -m pipeline.daily --backtest</code>.</li></ul>
       <p class="muted" style="margin-bottom:0">It is an in-sample sanity check with overlapping horizons and proxy closes for most of the sample — not a validated trading model.</p>
@@ -866,7 +910,14 @@ async function renderBacktest(){
   const pos = Number(s.rank_ic_positive_dates), total = Number(s.rank_ic_dates);
   const edge = (isNum(s.top_decile_fwd5_pct) && isNum(s.all_fwd5_pct)) ? (Number(s.top_decile_fwd5_pct)-Number(s.all_fwd5_pct)) : null;
   const rows = (bt.per_date||[]).slice().reverse();
+  const genMs = Date.parse(bt.generated_utc || "");
+  const refMs = Date.parse((state.meta && state.meta.generated_utc) || "") || Date.now();
+  const ageDays = Number.isFinite(genMs) ? Math.floor((refMs - genMs) / 86400000) : null;
+  const staleNote = ageDays !== null && ageDays > 10
+    ? `<div class="banner warn" style="margin-bottom:12px"><span>◷</span><div><b>Backtest refreshed ${ageDays} days ago.</b> <span class="muted">It refreshes automatically as new forward sessions accumulate.</span></div></div>`
+    : "";
   box.innerHTML = `
+    ${staleNote}
     <div class="stats">
       <div class="stat"><div class="k">Observations</div><div class="v">${fmtInt(s.n_obs)}</div><div class="s">${fmtInt(s.dates)} scoring dates</div></div>
       <div class="stat"><div class="k">Rank IC (mean)</div><div class="v" style="color:${ic>0?"var(--green)":ic<0?"var(--red)":"inherit"}">${isNum(ic)?ic.toFixed(3):"–"}</div><div class="s">${pos}/${total} dates positive</div></div>
@@ -935,9 +986,10 @@ function bindUI(){
   $("#participation").addEventListener("change", e => { state.filters.participation = e.target.value; applyFilters(true); });
   $("#minturnover").addEventListener("change", e => { state.filters.minTurnover = Number(e.target.value); applyFilters(true); });
   $("#exactonly").addEventListener("change", e => { state.filters.exact = e.target.checked; applyFilters(true); });
+  $("#equitiesonly").addEventListener("change", e => { state.filters.equityOnly = e.target.checked; applyFilters(true); });
   $("#reset").addEventListener("click", () => {
-    state.filters = {q:"",minScore:0,structure:"all",participation:"all",exact:false,minTurnover:0};
-    $("#q").value = ""; $("#minscore").value = 0; $("#structure").value = "all"; $("#participation").value = "all"; $("#minturnover").value = "0"; $("#exactonly").checked = false;
+    state.filters = {q:"",minScore:0,structure:"all",participation:"all",exact:false,equityOnly:false,minTurnover:0};
+    $("#q").value = ""; $("#minscore").value = 0; $("#structure").value = "all"; $("#participation").value = "all"; $("#minturnover").value = "0"; $("#exactonly").checked = false; $("#equitiesonly").checked = false;
     applyFilters(true);
   });
   $("#pagesize").addEventListener("change", e => { state.pageSize = Number(e.target.value); state.page = 1; renderTable(); });
@@ -950,7 +1002,10 @@ function bindUI(){
     clearTimeout(rz);
     rz = setTimeout(() => {
       if(state.detailRow && state.detail && $("#drawer").classList.contains("open")) renderDetail(state.detailRow, state.detail);
-      if(state.tab === "history") renderHistoryChart($("#history-chart"), state.history);
+      if(state.tab === "history"){
+        renderHistoryChart($("#history-chart"), state.history);
+        renderScoreHistoryChart($("#score-history-chart"), state.scores);
+      }
     }, 180);
   });
 }

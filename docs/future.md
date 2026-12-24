@@ -1,121 +1,79 @@
 # Future work
 
-Status as of **2026-12-22**. The dashboard is live and updating daily. Nothing
-below blocks normal use; these are the known cleanups and optional upgrades in
-priority order.
+Status as of **2026-12-24**. The dashboard is live and updating daily.
+
+Completed on 2026-12-24 (previously listed here): holiday-aware staleness and
+self-heal, archive wait/retry before ingest, CI unit tests (`tests.yml`),
+automatic weekly/step-based backtest refresh, score-history chart + snapshot
+gap backfill, best-effort instrument labels with an **Equities only** filter,
+archive contract validation, and documentation corrections.
+
+Nothing below blocks normal use; these are the remaining optional upgrades.
 
 ---
 
-## 1. Holiday-aware staleness and self-heal — medium
-
-`pipeline/daily.py` counts calendar weekdays, not NEPSE trading days. A market
-holiday stretch of 3+ weekdays makes the feed look stale, returns exit code `3`
-and skips the Pages deploy. With `ARCHIVE_TOKEN` configured, `selfheal.py` would
-also try to “recover” holiday dates and fail.
-
-Planned fix:
-
-- Compare against the archive's latest published date (or a trading calendar)
-  instead of only weekdays.
-- Skip dates the archive does not publish and treat expected holidays as
-  current.
-- Keep the red **STALE** state for genuine scraper outages.
-
-Acceptance: a long holiday produces **AWAITING SESSION**, not **STALE**, and the
-workflow stays green.
-
-## 2. Automatic archive self-heal — optional
+## 1. Automatic archive self-heal — optional
 
 Add the `ARCHIVE_TOKEN` repository secret (fine-grained PAT with **Actions:
 write** on `jagdishsah126/nepse-floorsheet-archive`). Without it,
 `pipeline/selfheal.py` logs a notice and skips.
 
 Acceptance: a deliberately missed archive day is dispatched and recovered
-without manual intervention.
+without manual intervention; confirmed holidays are skipped.
 
-## 3. Refresh the backtest automatically — optional
-
-`pipeline/data/backtest.json` is copied on every run but only recomputed on
-request (`backtest=true` or `--backtest`). It currently covers 11 scoring dates
-ending 2026-12-11.
-
-Options:
-
-- Add a monthly schedule (or run it when the latest scoring date is more than
-  N sessions old).
-- Show the backtest's generated date prominently in the tab (already present in
-  the stats card).
-
-Acceptance: the tab never shows a stale sample without saying so.
-
-## 4. Surface odd-lot / block share — optional
+## 2. Surface odd-lot / block share — optional
 
 `pipeline/signals.py` computes `odd_lot_share_pct`, `block_share_pct` and
 `median_qty`, but profiles exist only for days rebuilt from raw floorsheets
-(11 files today) and the values are not in the watchlist or drawer. The Method
-tab currently implies 60 days are kept.
+and the values are not in the watchlist or drawer. The Method tab implies a
+larger coverage.
 
 Options:
 
 - Backfill profiles for the full 60-day Summary window, or
-- Add the latest profile values to the symbol drawer and label the coverage
+- Add the latest profile values to the symbol drawer and label coverage
   honestly, or
 - Soften the documentation if the data is not worth the storage.
 
 Acceptance: the UI and docs describe the same coverage.
 
-## 5. Score-history chart — waiting on data
-
-`pipeline/data/snapshots/` now receives one compact snapshot per run (rolling
-60 sessions). The History tab has a placeholder panel. Once several sessions
-exist, chart the watchlist's score distribution / top-10 score over time.
-
-Acceptance: a 60-session score-history chart backed only by real snapshots.
-
-## 6. Mutual fund list maintenance — low
+## 3. Mutual fund list maintenance — low
 
 `pipeline/universe.py` is a static snapshot of active NEPSE mutual fund schemes
 (43 symbols as of 2026-12-22). New schemes must be added manually. Options:
 
 - Refresh the list from NEPSE's authenticated security master in a small
   scheduled job.
-- At minimum, add a unit test that checks the exclusion still matches the
-  current watchlist expectations.
+- At minimum, keep the unit-test expectations updated when adding a symbol.
 
 Acceptance: a new mutual fund scheme is excluded without a code change, or the
 maintenance step is documented and tested.
 
-## 7. Optional instrument filters — product decision
+## 4. Instrument classification refinement — low
 
-The current exclusion is **mutual funds only**. Debentures (e.g. `SBID2090`,
-`PBD93`) and promoter shares (e.g. `HBLPO`, `CZBILP`) remain in the watchlist.
-If those should also be hidden, add an `instrument` classification and a filter
-or a second exclusion list. This was not done because only mutual funds were
-requested.
+`classify_symbol()` labels mutual funds, promoter shares (`PO`/`P` suffix) and
+debentures (tickers containing a series number) from the ticker alone. It is a
+best-effort UI aid. A security-master-backed classification would remove edge
+cases such as hybrid/closed-end products with digits.
 
-Acceptance: a documented universe rule that matches what is actually traded.
+Acceptance: instrument labels come from NEPSE security metadata (with ticker
+heuristics only as a fallback).
 
-## 8. Documentation corrections — low
+## 5. Browser smoke test in CI — optional
 
-- Align the odd-lot/block wording with actual coverage (see §4).
-- Keep `docs/howto.md` and the Method tab in sync when features change.
+Unit tests cover storage (gzip round-trip, Summary schema), archive contracts,
+universe rules, a synthetic feed scan, staleness, backtest refresh, self-heal
+candidates and vendored column contracts. A headless-browser smoke test would
+additionally catch dashboard rendering regressions.
 
-## 9. Verification hardening — optional
-
-- Add a small test for `pipeline/universe.py` (funds excluded, companies with
-  fund-like tickers kept, `SMC_INCLUDE_FUNDS=1` override).
-- Add a feed parity test against the vendored `nepse_smc` screener so future
-  pipeline edits cannot silently change scores.
-- Optional browser smoke test in CI (the current live HTML is byte-identical to
-  the locally tested file, but automated rendering would catch regressions).
+Acceptance: CI loads `dashboard/index.html` against a generated feed and
+asserts the watchlist/history/backtest tabs render without JS errors.
 
 ---
 
 ## Explicitly not planned
 
-- Fabricating historical per-stock scores. Only real snapshots accumulated from
-  now on are shown.
-- Predicting prices or presenting the score as a validated trading system. It is
-  a screening heuristic; the backtest is an in-sample sanity check.
-- Storing credentials or personal data in the repository, the dashboard feed or
+- Fabricating historical per-stock scores before snapshots existed.
+- Predicting prices or presenting the score as a validated trading system.
+- Storing credentials or personal data in the repository, dashboard feed or
   Actions artifacts.

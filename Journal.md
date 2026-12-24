@@ -1,5 +1,41 @@
 # Journal
 
+## 2026-12-24 — Hardening: holiday-aware staleness, archive wait, CI tests, backtest refresh, score history
+
+| Date | Step | File | Purpose | Added | Removed |
+|------|------|------|---------|-------|---------|
+| 2026-12-24 | archive | pipeline/archive.py | Contract errors; archive scraper run health; bounded wait requiring both Floorsheet and Summary for the session | +149 | -3 |
+| 2026-12-24 | orchestrator | pipeline/daily.py | Holiday/archive-aware staleness (Summary-session aware), archive wait, auto backtest refresh | +191 | -31 |
+| 2026-12-24 | self-heal | pipeline/selfheal.py | Holiday-aware missing-weekday detection; avoid default-token fallback | +61 | -10 |
+| 2026-12-24 | ingest | pipeline/ingest.py | Record archive latest candle/Summary days in state; refresh stale docstring | +4 | -2 |
+| 2026-12-24 | feed | pipeline/run.py | Snapshot backfill mode, score-history aggregation/feed, instrument labels | +100 | -23 |
+| 2026-12-24 | universe | pipeline/universe.py | Best-effort instrument classifier (equity/promoter/debenture/fund) | +23 | -0 |
+| 2026-12-24 | ui | dashboard/index.html | Score-history chart, Equities-only filter, instrument sub-labels, stale-backtest note | +68 | -13 |
+| 2026-12-24 | ci | .github/workflows/update.yml, .github/workflows/tests.yml | Wait for archive before ingest; auto backtest; offline unit-test workflow | +40 | -2 |
+| 2026-12-24 | data | pipeline/data/snapshots/2026-12-22.json | Backfilled snapshot for the restored 2026-12-22 session | +1 | -0 |
+| 2026-12-24 | tests | tests/ | 28 offline unit tests covering storage/gzip, archive contract/wait, daily staleness/auto-backtest, self-heal candidates, universe/filtering, synthetic feed scan, vendor column contract | +478 | -0 |
+| 2026-12-24 | docs | README.md, docs/howto.md, docs/future.md | Document holiday-aware staleness, archive wait, CI tests, auto backtest refresh, score-history chart, Equities-only filter and remaining optional work | +115 | -120 |
+| 2026-12-24 | log | Journal.md | This entry | +20 | -0 |
+
+Staleness now compares effective scoring sessions (the earlier of candles and
+Summary) against the archive, treats a long holiday as **AWAITING SESSION** when
+the archive's own scraper succeeded without a new file, and only returns exit
+code `3` for local lag or genuine archive scraper outages. The workflow waits
+up to 15 minutes for both the Floorsheet and Summary of the expected session
+(stopping early on a confirmed holiday). Self-heal skips weekends, holidays,
+and already-published dates before dispatching `recover_date.yml`. The daily run
+refreshes `backtest.json` automatically when the newest scorable date is 5+
+sessions old or the file is 7 days old. Snapshots now drive a score-history
+chart, and recent missing snapshots (such as 2026-12-22) are filled by
+re-scoring with data available up to that date; older history is never
+fabricated. Instrument labels are best-effort ticker heuristics and do not
+change the mutual-fund-only exclusion rule.
+
+Verified: `python -m unittest discover -s tests -v` passes 28 tests; Python
+compileall and dashboard inline-JS syntax check pass; a scratch full offline
+scan backfills the 2026-12-22 snapshot and writes the updated feed; dry-run
+archive index remains compatible.
+
 ## 2026-12-24 — Post-archive-reorg audit: schedule buffer, summary validation, docs, identity
 
 | Date | Step | File | Purpose | Added | Removed |
