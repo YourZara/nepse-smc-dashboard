@@ -109,8 +109,13 @@ def summary_path(day: str) -> Path:
 
 
 def write_summary(day: str, df: pd.DataFrame) -> Path:
+    missing = [c for c in SUMMARY_USECOLS if c not in df.columns]
+    if missing:
+        raise ValueError(f"summary {day}: missing expected column(s): {', '.join(missing)}")
     p = summary_path(day)
     p.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the stable storage schema; the archive may add extra columns
+    # (e.g. buy_vwap/sell_vwap) that the dashboard does not need.
     cols = [c for c in SUMMARY_USECOLS if c in df.columns]
     buf = io.BytesIO()
     with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=9, mtime=0) as gz:

@@ -97,9 +97,7 @@ Acceptance: a documented universe rule that matches what is actually traded.
 
 ## 8. Documentation corrections — low
 
-- README says “396 of the 446” archived days lack trade timestamps; the live
-  data is **402 of 447** (45 exact days).
-- Align the odd-lot/block wording with actual coverage (see §5).
+- Align the odd-lot/block wording with actual coverage (see §4).
 - Keep `docs/howto.md` and the Method tab in sync when features change.
 
 ## 9. Verification hardening — optional

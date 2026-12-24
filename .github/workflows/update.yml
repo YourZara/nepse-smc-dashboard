@@ -2,8 +2,10 @@ name: Update NEPSE SMC data
 
 on:
   schedule:
-    # 17:00 UTC = 22:45 NPT - after the archive's last scrape window (15:51 UTC)
-    - cron: '0 17 * * 1-5'
+    # 18:00 UTC = 23:45 NPT - buffer after the archive's last scrape window
+    # (15:51 UTC) and its retry/fallback recovery time, so a delayed archive
+    # commit is still picked up on the same evening.
+    - cron: '0 18 * * 1-5'
   workflow_dispatch:
     inputs:
       backtest:
@@ -67,8 +69,8 @@ jobs:
       - name: Commit pipeline data
         if: always()
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Your Zara"
+          git config user.email "foreverzaraa@gmail.com"
           if [ ! -d pipeline/data ]; then
             echo "No pipeline data directory to commit"
             exit 0

@@ -14,7 +14,8 @@ Limited (NEPSE) publishes publicly on its own website**:
 - NEPSE official website: <https://www.nepalstock.com.np/>
 - Source document: the publicly downloadable daily "Floorsheet" report
 - Retrieval method: automated, polite, once-per-trading-day retrieval (see
-  [`ReverseEngineering.md`](ReverseEngineering.md) for the technical context)
+  [`docs/REVERSE_ENGINEERING.md`](https://github.com/jagdishsah126/nepse-floorsheet-archive/blob/main/docs/REVERSE_ENGINEERING.md)
+  for the technical context)
 
 How the full 2025-to-present record was assembled:
 
@@ -27,7 +28,12 @@ How the full 2025-to-present record was assembled:
   [`credit.md`](credit.md).
 - One contract record (2026-04-29) reached all third-party copies with invalid zero
   values; it was restored by reconciliation against MeroLagani's published official
-  daily totals. Every such repair is documented in [`credit.md`](credit.md).
+  daily totals.
+- Days where NEPSE's live API returned incomplete data or repeated transient 404s
+  were restored from Chukul's public floorsheet API (including 2026-12-22), with
+  broker/security names enriched from NEPSE metadata. Every such repair is disclosed
+  in [`credit.md`](credit.md) and the archive's
+  [`docs/DATA_PROVENANCE.md`](https://github.com/jagdishsah126/nepse-floorsheet-archive/blob/main/docs/DATA_PROVENANCE.md).
 
 No record in this repository is fabricated: every row originates from NEPSE's
 floorsheet (directly or via the mirror above), and every repair against a secondary

@@ -1,5 +1,29 @@
 # Journal
 
+## 2026-12-24 — Post-archive-reorg audit: schedule buffer, summary validation, docs, identity
+
+| Date | Step | File | Purpose | Added | Removed |
+|------|------|------|---------|-------|---------|
+| 2026-12-24 | ci | .github/workflows/update.yml | Move scheduled run to 18:00 UTC for archive retry headroom; commit as original author instead of bot | +8 | -5 |
+| 2026-12-24 | storage | pipeline/store.py | Validate expected Summary columns before writing (archive schema drift guard) | +5 | -0 |
+| 2026-12-24 | docs | docs/howto.md | Fix `python6` -> `python`; update schedule time | +10 | -10 |
+| 2026-12-24 | docs | README.md | Refresh status, schedule and data-caveat counts (449 days, 46 exact, 302 symbols) | +8 | -5 |
+| 2026-12-24 | docs | credit.md, NOTICE.md | Sync archive's reorganized provenance/docs links and Chukul recovery disclosure | +28 | -8 |
+| 2026-12-24 | docs | docs/future.md | Drop resolved documentation-correction items | +2 | -4 |
+| 2026-12-24 | log | Journal.md | This entry | +12 | -0 |
+
+Audit of `jagdishsah126/nepse-floorsheet-archive`'s 2026-12-23 reorganization
+(`main` merge of `Organized` + `src/nepse_archive/` layout): public data paths
+(`Floorsheet/`, `Summary/`), the `smc` branch candle cache and the
+`recover_date.yml` workflow stayed compatible. What did drift: archive docs and
+scripts moved (`DailySummary.py` -> `src/nepse_archive/summary.py`,
+`ReverseEngineering.md` -> `docs/REVERSE_ENGINEERING.md`, `credit.md` ->
+`docs/DATA_PROVENANCE.md`), the archive's new resilient scraper can publish
+after the old 17:00 UTC run (its 2026-12-23 commit landed at 17:03 UTC), and
+Summary/ still carries the extra `buy_vwap`/`sell_vwap` columns. Verified with
+a dry run (0 dirty days) and an offline full scan in a scratch copy (302
+symbols, exit 0); Python compile and dashboard JS syntax pass.
+
 ## 2026-12-22 — Dashboard UI, Pages deployment, backtest, verified live
 
 | Date | Step | File | Purpose | Added | Removed |

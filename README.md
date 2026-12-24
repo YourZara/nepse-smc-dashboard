@@ -1,7 +1,7 @@
 # NEPSE SMC Dashboard
 
-> **Status: live (2026-12-22).** The pipeline runs on GitHub Actions every
-> weekday evening (17:00 UTC / 22:45 NPT), commits the rebuilt data to
+> **Status: live (2026-12-24).** The pipeline runs on GitHub Actions every
+> weekday evening (18:00 UTC / 23:45 NPT), commits the rebuilt data to
 > `pipeline/data`, and redeploys the static dashboard to GitHub Pages.
 
 A fully GitHub-hosted, auto-updating **Smart Money Concepts (SMC)** screener for
@@ -82,9 +82,9 @@ scraper misses a day.
 
 ## Data caveats
 
-- 402 of the 447 archived days have no trade timestamps, so their candles use
-  `close = VWAP` and `open = previous close`. Only the last ~45 trading days
-  carry exact OHLC. Every screen row and chart marks this.
+- 403 of the 449 archived days (as of 2026-12-23) have no trade timestamps, so
+  their candles use `close = VWAP` and `open = previous close`. Only the last
+  ~46 trading days carry exact OHLC. Every screen row and chart marks this.
 - Broker summaries exist for the days in the rolling window (60 days are kept
   locally); 20 broker-attributed days are required for the flow score.
 - Source data is © Nepal Stock Exchange Limited, retrieved from its public
@@ -96,7 +96,7 @@ The single-file `dashboard/index.html` (inline CSS/JS, no CDN) reads the
 generated `dashboard/data/` feed:
 
 - **Watchlist**: searchable, sortable, filterable table of all screened stocks
-  (mutual fund schemes are excluded; 300 stocks on 2026-12-21) with score,
+  (mutual fund schemes are excluded; 302 stocks on 2026-12-23) with score,
   structure, top accumulator, concentration, turnover and flags; pagination;
   full `watchlist.csv` download plus filtered CSV export.
 - **Symbol drawer**: SVG candlestick chart (proxy vs exact-only toggle) with
@@ -118,8 +118,9 @@ generated `dashboard/data/` feed:
       to GitHub Pages (`actions/deploy-pages`).
 - [x] First cloud run passed on 2026-12-21: 447 candle days (446 from cache +
       10 repaired days rebuilt from `main` + 2026-12-21), 60 Summary days,
-      307 symbols ranked for 2026-12-21. Scheduled Mon-Fri 17:00 UTC. From
-      2026-12-22 mutual fund schemes are excluded (300 stocks ranked).
+      307 symbols ranked for 2026-12-21. Scheduled Mon-Fri 17:00 UTC (moved to
+      18:00 UTC from 2026-12-24 for archive retry headroom). From 2026-12-22
+      mutual fund schemes are excluded (300 stocks ranked).
 - [x] `dashboard/index.html`: sortable/filterable watchlist, symbol detail
       (candles + levels + broker table), market/staleness banner, 60-day
       history, backtest tab, downloadable full CSV. No CDN dependencies.

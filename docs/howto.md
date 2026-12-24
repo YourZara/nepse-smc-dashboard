@@ -8,7 +8,7 @@ install Python or run anything locally to use the dashboard.
 
 - Data source: [`jagdishsah126/nepse-floorsheet-archive`](https://github.com/jagdishsah126/nepse-floorsheet-archive)
 - Source code: [`YourZara/nepse-smc-dashboard`](https://github.com/YourZara/nepse-smc-dashboard)
-- Daily update: Monday–Friday, 17:00 UTC (about 22:45 Nepal time)
+- Daily update: Monday–Friday, 18:00 UTC (about 23:45 Nepal time)
 - This repository is MIT-licensed. Data belongs to NEPSE. **Not investment advice.**
 
 ---
@@ -157,7 +157,7 @@ only recomputed when you ask for it:
 
 - GitHub → **Actions** → **Update NEPSE SMC data** → **Run workflow** →
   set `backtest = true`, or
-- locally: `SMC_CREDIT=0 python6 -m pipeline.daily --backtest`.
+- locally: `SMC_CREDIT=0 python -m pipeline.daily --backtest`.
 
 ## 6. Method & caveats tab
 
@@ -200,30 +200,30 @@ universe.
 - When NEPSE lists a new mutual fund scheme, add its symbol to
   `MUTUAL_FUND_SYMBOLS` in `pipeline/universe.py` and commit.
 - To see funds temporarily for debugging:
-  `SMC_INCLUDE_FUNDS=1 SMC_CREDIT=0 python6 -m pipeline.daily --no-ingest --no-backtest`.
+  `SMC_INCLUDE_FUNDS=1 SMC_CREDIT=0 python -m pipeline.daily --no-ingest --no-backtest`.
 - The banner reports how many funds were excluded on the current run.
 
 ## 9. Run it locally (optional)
 
 Requires Python 3.11+ with the packages in `requirements.txt`. On this machine
-the wrapper is `python6`.
+the wrapper is `python`.
 
 ```bash
 git clone https://github.com/YourZara/nepse-smc-dashboard.git
 cd nepse-smc-dashboard
-python6 -m pip install -r requirements.txt
+python -m pip install -r requirements.txt
 
 # Rebuild the feed from the committed data (no downloads, no backtest):
-SMC_CREDIT=0 python6 -m pipeline.daily --no-ingest --no-backtest
+SMC_CREDIT=0 python -m pipeline.daily --no-ingest --no-backtest
 
 # Full update: fetch new archive days, scan, write feed:
-SMC_CREDIT=0 python6 -m pipeline.daily
+SMC_CREDIT=0 python -m pipeline.daily
 
 # Recompute the backtest:
-SMC_CREDIT=0 python6 -m pipeline.daily --backtest
+SMC_CREDIT=0 python -m pipeline.daily --backtest
 
 # Serve the static page (fetch() needs HTTP, not file://):
-cd dashboard && python6 -m http.server 8765
+cd dashboard && python -m http.server 8765
 # open http://127.0.0.1:8765/
 ```
 
@@ -237,7 +237,7 @@ Exit code `3` means the pipeline considers the data stale.
 
 | Symptom | Likely cause / fix |
 |---|---|
-| Page stuck on “Loading data…” | You opened `index.html` directly. Serve the folder over HTTP (`python6 -m http.server`) or use the live GitHub Pages URL. |
+| Page stuck on “Loading data…” | You opened `index.html` directly. Serve the folder over HTTP (`python -m http.server`) or use the live GitHub Pages URL. |
 | **STALE** banner | Archive scraper missed days, or a long market holiday. Check the archive repo's Actions. |
 | **AWAITING SESSION** | Normal before the evening scrape; today's floorsheet is not published yet. |
 | A symbol is missing | It may be a mutual fund (excluded), below the NPR 5M turnover floor, or have fewer than 12 candle days. |
