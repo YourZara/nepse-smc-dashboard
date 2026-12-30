@@ -129,6 +129,23 @@
   @media(max-width:900px){.hide-md{display:none}.wrap{padding:12px 12px 50px}.brand{min-width:0}}
   @media(max-width:680px){.hide-sm{display:none}.stat .v{font-size:17px}.topbar{padding-top:10px}}
   @media(max-width:1200px){.hide-lg{display:none}}
+  #wl-head button{background:none;border:none;padding:0;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+  #wl-head [aria-sort]{color:var(--cyan)}
+  #trade-size .stats{margin:12px}
+  #trade-size .stat{background:var(--panel2)}
+  @media(max-width:680px){
+    .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+    .stat{padding:9px;overflow-wrap:anywhere}
+    .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}
+    .controls .grow,.controls #export{grid-column:1/-1}
+    .controls select,.controls .btn,.check{min-width:0;min-height:38px;text-align:center}
+    .controls a.btn{display:grid;place-items:center}
+    .controls .check{justify-content:center}
+    #wl-table :is(td,th){padding:10px 6px}
+    #wl-table .sub{overflow-wrap:anywhere;white-space:normal}
+    #trade-size .stat:last-child{grid-column:1/-1}
+  }
+  @media(prefers-reduced-motion:reduce){.drawer,.overlay{transition:none}}
 </style>
 </head>
 <body>
@@ -160,7 +177,7 @@
     <div id="stats" class="stats"></div>
     <section class="panel">
       <div class="controls">
-        <div class="grow"><input id="q" type="search" placeholder="Search symbol, broker, tag…" autocomplete="off"></div>
+        <div class="grow"><input id="q" aria-label="Search symbol, broker or tag" type="search" placeholder="Search symbol, broker, tag…" autocomplete="off"></div>
         <label class="check">Min score <input id="minscore" type="number" min="0" max="100" step="1" value="0" style="width:64px"></label>
         <select id="structure" title="Structure filter">
           <option value="all">All structure</option>
@@ -187,7 +204,7 @@
         <label class="check"><input id="equitiesonly" type="checkbox"> Equities only</label>
         <button id="reset" class="btn small">Reset</button>
         <a class="btn small" href="data/watchlist.csv" download>Full CSV</a>
-        <button id="export" class="btn small">Export filtered</button>
+        <button id="export" disabled class="btn small">Export filtered</button>
       </div>
       <div class="table-wrap">
         <table id="wl-table">
@@ -196,7 +213,7 @@
         </table>
       </div>
       <div class="pager">
-        <span id="result-count">—</span>
+        <span id="result-count" role="status">—</span>
         <span class="grow"></span>
         <label class="check">Rows <select id="pagesize"><option>50</option><option>100</option><option>250</option><option value="10000">All</option></select></label>
         <button class="btn small" id="prev">‹ Prev</button>
@@ -213,6 +230,10 @@
 
   <section id="view-history" class="view hidden">
     <div id="history-stats" class="stats"></div>
+    <section class="panel" id="trade-size" style="margin-bottom:12px" hidden>
+      <div class="panel-head"><h2>Market trade sizes</h2><span class="muted" id="profile-coverage"></span></div>
+      <div class="stats" id="profile-stats"></div>
+    </section>
     <div class="history-grid">
       <section class="panel">
         <div class="panel-head"><h2>Turnover &amp; breadth</h2><span class="muted" style="font-size:12px">last 60 trading days</span></div>
@@ -254,7 +275,7 @@
       <ul>
         <li><b>Previous day / week high-low</b> and whether today broke them.</li>
         <li><b>Participation regime</b>: today's turnover versus its trailing 20-session average (spike ≥2×, above average ≥1.25×, thin ≤0.6×).</li>
-        <li><b>Odd-lot / block share</b> of the latest floorsheet contracts (profiles are stored for rebuilt floorsheet days; not yet charted).</li>
+        <li><b>Odd-lot / block share</b> measures the percentage of market volume from trades below 10 shares or at least 10,000 shares. History shows the latest available profile from rebuilt floorsheets.</li>
         <li><b>Stock universe</b>: NEPSE mutual fund schemes are excluded from the watchlist, CSV, snapshots and backtest (the current list lives in <code>pipeline/universe.py</code>). Debentures and promoter shares remain, tagged with a best-effort <code>instrument</code> label (<code>equity</code> / <code>promoter</code> / <code>debenture</code>); use the optional <b>Equities only</b> filter to hide them. Set <code>SMC_INCLUDE_FUNDS=1</code> for a debugging run that keeps mutual funds.</li>
         <li><b>Flags</b>: top-5 concentration ≥70%, single-day accumulator, turnover spike, new brokers, broken prior high/low, proxy close.</li>
       </ul>
@@ -415,12 +436,14 @@ function renderHead(){
   const h = $("#wl-head");
   h.innerHTML = COLUMNS.map(c => {
     const arrow = state.sort.key===c.key ? `<span class="arr">${state.sort.dir>0?"▲":"▼"}</span>` : "";
-    return `<th data-key="${c.key}" class="${c.cls||""}">${esc(c.label)}${arrow}</th>`;
+    const sort = state.sort.key===c.key ? `aria-sort="${state.sort.dir>0?"ascending":"descending"}"` : "";
+    return `<th scope="col" data-key="${c.key}" ${sort} class="${c.cls||""}"><button>${esc(c.label)}${arrow}</button></th>`;
   }).join("");
   $$("#wl-head th").forEach(th => th.addEventListener("click", () => {
     const k = th.dataset.key;
     if(state.sort.key===k) state.sort.dir *= -1; else { state.sort.key = k; state.sort.dir = k==="rank"||k==="symbol" ? 1 : -1; }
-    applyFilters(false);
+    applyFilters(true);
+    $(`#wl-head [data-key="${k}"] button`).focus({preventScroll:true});
   }));
 }
 
@@ -455,6 +478,9 @@ function applyFilters(resetPage=true){
   });
   const k = state.sort.key, dir = state.sort.dir;
   out.sort((a,b) => {
+    const missingA = a[k] == null || a[k] === "";
+    const missingB = b[k] == null || b[k] === "";
+    if(missingA || missingB) return Number(missingA) - Number(missingB);
     const va = sortValue(a,k), vb = sortValue(b,k);
     if(typeof va === "string" || typeof vb === "string"){
       return dir * String(va).localeCompare(String(vb));
@@ -493,6 +519,8 @@ function structurePill(s){
 
 function renderTable(){
   const n = state.filtered.length;
+  $("#export").disabled = !n;
+  $("#wl-table").parentElement.scrollTop = 0;
   const size = state.pageSize;
   const pages = Math.max(1, Math.ceil(n/size));
   if(state.page > pages) state.page = pages;
@@ -875,6 +903,16 @@ function renderScoreHistoryChart(container, sessions){
 function renderHistory(){
   const days = state.history;
   if(!days.length){ $("#history-body").innerHTML = `<tr><td colspan="7"><div class="empty">No history data.</div></td></tr>`; return; }
+  const covered = days.filter(d => d.trade_size);
+  $("#trade-size").hidden = !covered.length;
+  if(covered.length){
+    const {date, trade_size: profile} = covered[covered.length-1];
+    $("#profile-coverage").textContent = `Latest available · ${date} · ${covered.length} of ${days.length} sessions covered`;
+    $("#profile-stats").innerHTML = `
+      <div class="stat"><div class="k">Odd-lot volume</div><div class="v">${pct(profile.odd_lot_share_pct,2)}</div><div class="s">Trades under 10 shares</div></div>
+      <div class="stat"><div class="k">Block volume</div><div class="v">${pct(profile.block_share_pct,2)}</div><div class="s">Trades of 10,000+ shares</div></div>
+      <div class="stat"><div class="k">Median trade</div><div class="v">${fmt(profile.median_qty,Number.isInteger(profile.median_qty)?0:1)}</div><div class="s">Shares per contract</div></div>`;
+  }
   const last = days[days.length-1];
   const sumTurn = days.reduce((a,d)=>a+(Number(d.turnover_bn)||0),0);
   const avgTurn = sumTurn/days.length;
@@ -1004,10 +1042,9 @@ function bindUI(){
   $("#overlay").addEventListener("click", closeDrawer);
   document.addEventListener("keydown", e => { if(e.key === "Escape") closeDrawer(); });
 
-  let timer = null;
   $("#q").addEventListener("input", e => {
-    clearTimeout(timer);
-    timer = setTimeout(() => { state.filters.q = e.target.value; applyFilters(true); }, 140);
+    state.filters.q = e.target.value;
+    applyFilters(true);
   });
   $("#minscore").addEventListener("input", e => { state.filters.minScore = e.target.value; applyFilters(true); });
   $("#structure").addEventListener("change", e => { state.filters.structure = e.target.value; applyFilters(true); });

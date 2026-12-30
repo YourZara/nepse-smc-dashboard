@@ -21,21 +21,10 @@ write** on `jagdishsah126/nepse-floorsheet-archive`). Without it,
 Acceptance: a deliberately missed archive day is dispatched and recovered
 without manual intervention; confirmed holidays are skipped.
 
-## 2. Surface odd-lot / block share — optional
+## 2. Expand trade-size coverage
 
-`pipeline/signals.py` computes `odd_lot_share_pct`, `block_share_pct` and
-`median_qty`, but profiles exist only for days rebuilt from raw floorsheets
-and the values are not in the watchlist or drawer. The Method tab implies a
-larger coverage.
-
-Options:
-
-- Backfill profiles for the full 60-day Summary window, or
-- Add the latest profile values to the symbol drawer and label coverage
-  honestly, or
-- Soften the documentation if the data is not worth the storage.
-
-Acceptance: the UI and docs describe the same coverage.
+History shows the latest market-wide profile and coverage count. Backfilling
+older floorsheets could expand coverage to the entire 60-session window.
 
 ## 3. Mutual fund list maintenance — low
 

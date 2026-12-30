@@ -151,7 +151,12 @@ def market_history(candles: pd.DataFrame, days: int = 60) -> list[dict]:
             "top5_share_pct": round(top5, 2) if top5 is not None else None,
             "exact_pct": round(100.0 * float(g["close_exact"].mean()), 1),
         })
-    return rows[-days:]
+    recent = rows[-days:]
+    for row in recent:
+        profile = read_json(PROFILES_DIR / f"{row['date']}.json")
+        if profile and profile.get("median_qty") is not None:
+            row["trade_size"] = profile
+    return recent
 
 
 # --------------------------------------------------------------------------- build

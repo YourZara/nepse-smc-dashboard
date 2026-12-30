@@ -128,6 +128,11 @@ the whole market.
   return) with an advancers-share line.
 - **Summary cards** — sessions covered, 60-day turnover, latest breadth,
   busiest session and exact-close percentage.
+- **Market trade sizes** shows the latest available market-wide profile and
+  the number of sessions covered. Odd-lot and block percentages measure the
+  share of traded volume from contracts below 10 shares and at least 10,000
+  shares respectively. Median size is in shares per contract. Only rebuilt
+  floorsheet days have profiles. The panel hides when none are available.
 - **Daily market history table** — the latest 20 sessions with turnover,
   symbol count, advancers/decliners, median return, top-5 share and exact-close
   percentage.

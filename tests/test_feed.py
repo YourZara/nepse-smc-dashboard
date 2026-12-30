@@ -14,6 +14,22 @@ from pipeline import run, store
 class FeedContractTests(unittest.TestCase):
     """End-to-end offline scan over a tiny synthetic feed."""
 
+    def test_trade_sizes_only_for_matching_covered_sessions(self):
+        days = ["2026-12-21", "2026-12-22", "2026-12-23"]
+        candles = pd.DataFrame({
+            "date": days, "symbol": "ABC", "close": 120, "volume": 20,
+            "turnover": 2400, "close_exact": True,
+        })
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run, "PROFILES_DIR", Path(tmp)):
+            (Path(tmp) / f"{days[0]}.json").write_text('{"median_qty":null}')
+            (Path(tmp) / f"{days[1]}.json").write_text(
+                '{"median_qty":20.5,"odd_lot_share_pct":0,"block_share_pct":10}'
+            )
+            history = run.market_history(candles)
+        self.assertNotIn("trade_size", history[0])
+        self.assertEqual(history[1]["trade_size"]["odd_lot_share_pct"], 0)
+        self.assertNotIn("trade_size", history[2])
+
     def test_scan_excludes_funds_and_labels_instruments(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)

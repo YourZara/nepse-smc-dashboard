@@ -36,7 +36,7 @@ For each trading day the pipeline:
 4. Adds extras not in the CLI: previous day/week high-low (from the
    `smartmoneyconcepts.previous_high_low` API that the package exposes),
    turnover participation regime, odd-lot/block share for rebuilt floorsheet
-   days (stored in `pipeline/data/profiles`, not yet shown in the UI),
+   days (market-wide, shown in History with coverage),
    cumulative broker positions, first-seen brokers and structure event markers.
 5. Excludes NEPSE **mutual fund schemes** from the watchlist, CSV, snapshots
    and backtest (`pipeline/universe.py`); debentures and promoter shares remain,
@@ -85,6 +85,11 @@ archive, the local Summary window lags, or the archive scraper has been failing
 for 3+ weekdays. Long market holidays with a healthy archive scraper show
 **AWAITING SESSION**, not stale. Run the offline test suite with
 `python -m unittest discover -s tests -v` (also run in CI by `tests.yml`).
+
+For optional browser checks, generate the dashboard feed including the backtest,
+install Playwright with `python -m pip install playwright`, run
+`python -m playwright install chromium`, then `python scripts/check_dashboard.py`.
+The checks use local feed files and simulate slow or failed requests.
 The workflow can dispatch the archive's `recover_date` workflow when its
 scheduled scraper misses a day.
 
