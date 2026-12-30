@@ -111,6 +111,7 @@
   .chips{display:flex;flex-wrap:wrap;gap:5px}
   .chip{padding:2px 7px;border-radius:999px;border:1px solid var(--line2);font-size:11px;color:var(--muted);background:var(--panel2)}
   .drawer{position:fixed;top:0;right:0;height:100%;width:min(820px,100vw);background:linear-gradient(180deg,#0f1720,#0b1017);border-left:1px solid var(--line2);z-index:60;transform:translateX(102%);transition:transform .22s ease;display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.45)}
+  body:has(.drawer.open){overflow:hidden}
   .drawer.open{transform:none}
   .drawer-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0f1720;z-index:2}
   .drawer-head .sym{font-size:20px;font-weight:800;letter-spacing:.2px}
@@ -271,7 +272,7 @@
 </div>
 
 <div id="overlay" class="overlay"></div>
-<aside id="drawer" class="drawer" aria-hidden="true">
+<aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-sym" inert aria-hidden="true">
   <div class="drawer-head">
     <div>
       <div class="sym" id="drawer-sym">—</div>
@@ -302,7 +303,7 @@ const state = {
   sort:{key:"rank",dir:1}, page:1, pageSize:50,
   filters:{q:"",minScore:0,structure:"all",participation:"all",exact:false,equityOnly:false,minTurnover:0},
   detailRow:null, detail:null, chartExact:false, showSMC:true, showPrev:true,
-  backtest:undefined
+  detailRequest:0, returnFocus:null, backtest:undefined, backtestRequest:null
 };
 
 async function getJSON(url){
@@ -336,7 +337,6 @@ async function boot(){
     applyFilters(true);
     renderHistory();
     routeFromHash(true);
-    if(meta.backtest_available) getJSON("data/backtest.json").then(bt => { state.backtest = bt; if(state.tab==="backtest") renderBacktest(); }).catch(()=>{});
   }catch(e){ showError(e); }
 }
 
@@ -539,32 +539,51 @@ function openSymbol(sym){
 
 async function loadSymbol(sym){
   const row = state.rows.find(r => r.symbol === sym);
-  if(!row) return;
+  if(!row) return dismissDrawer();
+  const request = ++state.detailRequest;
+  if(!state.detailRow) state.returnFocus = document.activeElement;
   state.detailRow = row;
+  state.detail = null;
+  $("#drawer").inert = false;
+  $("#drawer-body").scrollTop = 0;
+  $("#chart-tip").classList.add("hidden");
   $("#drawer").classList.add("open");
   $("#drawer").setAttribute("aria-hidden","false");
   $("#overlay").classList.add("open");
   $("#drawer-sym").textContent = sym;
+  $("#drawer-close").focus({preventScroll:true});
+  $(".wrap").inert = true;
   $("#drawer-sub").innerHTML = `Close ${fmt(row.close,2)} · ${row.close_exact?"exact close":"proxy close"} · ${esc(row.participation||"")}`;
   $("#drawer-body").innerHTML = `<div class="loading">Loading ${esc(sym)}…</div>`;
   try{
-    if(!state.detail || state.detail.symbol !== sym){
-      const det = await getJSON(`data/sym/${safeSym(sym)}.json`);
-      state.detail = det; state.detail.symbol = sym;
-    }
-    renderDetail(row, state.detail);
+    const det = await getJSON(`data/sym/${safeSym(sym)}.json`);
+    if(request !== state.detailRequest) return;
+    state.detail = det;
+    renderDetail(row, det);
   }catch(e){
+    if(request !== state.detailRequest) return;
     $("#drawer-body").innerHTML = `<div class="err">Could not load ${esc(sym)} detail: ${esc(e.message)}</div>`;
   }
 }
 
-function closeDrawer(){
+function dismissDrawer(){
+  if(!state.detailRow) return;
+  ++state.detailRequest;
+  state.detailRow = null;
+  $(".wrap").inert = false;
+  $("#drawer").inert = true;
+  state.returnFocus?.focus({preventScroll:true});
+  state.returnFocus = null;
   $("#drawer").classList.remove("open");
   $("#drawer").setAttribute("aria-hidden","true");
   $("#overlay").classList.remove("open");
   $("#chart-tip").classList.add("hidden");
   state.detail = null;
-  if(location.hash.includes("symbol=")) location.hash = `tab=${state.tab}`;
+}
+
+function closeDrawer(){
+  dismissDrawer();
+  if(location.hash.includes("symbol=")) history.replaceState(null, "", `#tab=${state.tab}`);
 }
 
 function chartLevels(row, det){
@@ -588,7 +607,7 @@ function chartLevels(row, det){
 }
 
 function renderDetail(row, det){
-  const exactMode = state.chartExact;
+  const exactMode = state.chartExact && (det.exact_bars || []).length >= 2;
   const bars = exactMode ? (det.exact_bars||[]) : (det.bars||[]);
   const events = det.events || [];
   const levels = chartLevels(row, det);
@@ -890,8 +909,19 @@ async function renderBacktest(){
   const box = $("#backtest-content");
   box.innerHTML = `<div class="loading">Loading backtest…</div>`;
   if(state.backtest === undefined){
-    try{ state.backtest = await getJSON("data/backtest.json"); }
-    catch(e){ state.backtest = null; }
+    if(state.meta?.backtest_available === false) state.backtest = null;
+    else {
+      try {
+        state.backtestRequest ??= getJSON("data/backtest.json");
+        state.backtest = await state.backtestRequest;
+      } catch(e) {
+        box.innerHTML = '<div class="err">Backtest failed to load. <button class="btn" id="retry-backtest">Retry</button></div>';
+        $("#retry-backtest").onclick = renderBacktest;
+        return;
+      } finally {
+        state.backtestRequest = null;
+      }
+    }
   }
   const bt = state.backtest;
   if(!bt || bt.error){
@@ -959,7 +989,7 @@ function routeFromHash(initial=false){
   const sym = p.get("symbol");
   setTab(tab);
   if(sym) loadSymbol(sym);
-  else { $("#drawer").classList.remove("open"); $("#overlay").classList.remove("open"); }
+  else dismissDrawer();
   if(initial && !raw) history.replaceState(null, "", "#tab=watchlist");
 }
 
@@ -967,9 +997,7 @@ function routeFromHash(initial=false){
 function bindUI(){
   $$(".tab").forEach(b => b.addEventListener("click", () => {
     const tab = b.dataset.tab;
-    if(tab === "watchlist") location.hash = "tab=watchlist";
-    else location.hash = `tab=${tab}`;
-    setTab(tab);
+    location.hash = `tab=${tab}`;
   }));
   window.addEventListener("hashchange", () => routeFromHash(false));
   $("#drawer-close").addEventListener("click", closeDrawer);
