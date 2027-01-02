@@ -229,7 +229,7 @@ def main(argv=None) -> int:
                 write_json(DASH_DATA / "backtest.json", bt)
             s = bt.get("summary") or {}
             print(f"backtest: {s.get('n_obs', 0):,} obs, rank IC {s.get('rank_ic')}, "
-                  f"top-decile fwd5 {s.get('top_decile_fwd5_pct')}% vs all {s.get('all_fwd5_pct')}%")
+                  f"top-20%-cutoff fwd5 {s.get('top_decile_fwd5_pct')}% vs all {s.get('all_fwd5_pct')}%")
         else:
             print(f"backtest refresh failed: {bt.get('error') if isinstance(bt, dict) else bt}")
             if not BACKTEST_FILE.exists():
