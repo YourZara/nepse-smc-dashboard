@@ -43,7 +43,7 @@ For each trading day the pipeline:
    with best-effort `instrument` labels and an optional **Equities only** UI
    filter.
 6. Emits JSON/CSV for the dashboard, a rolling 60-day score backtest (rank IC
-   and top-decile forward returns, refreshed automatically every ~5 sessions
+   and 80th-percentile-cutoff forward returns, refreshed automatically every ~5 sessions
    or 7 days), score-history snapshots, and fills recent snapshot gaps when a
    late archive day arrives.
 
@@ -120,9 +120,11 @@ generated `dashboard/data/` feed:
   from daily candles, plus a score-history chart built from accumulated
   `pipeline/data/snapshots/` (recent gaps are backfilled when a late archive
   day arrives).
-- **Backtest**: rank IC and forward-5-session decile returns per scoring date
+- **Backtest**: rank IC and forward-5-session 80th-percentile-cutoff returns per scoring date
   (from `pipeline/data/backtest.json`), refreshed automatically every ~5
-  sessions / 7 days and clearly labelled as in-sample.
+  sessions / 7 days and clearly labelled as in-sample. The summary uses a
+  pooled 80th-percentile cutoff (ties included); the date rows use their own
+  cutoff. Legacy JSON keys containing `decile` are retained for compatibility.
 - **Method & caveats**: how the score is built and the proxy-OHLC caveat.
 
 ## Roadmap / state (as of 2026-12-24)
@@ -143,7 +145,7 @@ generated `dashboard/data/` feed:
 - [x] Pages deploy steps added to `update.yml`; Pages source is GitHub Actions.
 - [x] Backtest run and wired into the feed (`pipeline/data/backtest.json`):
       11 scoring dates, 3,088 observations, mean rank IC 0.128 (10/11 dates
-      positive), top-decile forward 5-session return -0.29% vs -0.77% all —
+      positive), top-20%-cutoff forward 5-session return -0.29% vs -0.77% all —
       an in-sample sanity check, not a track record.
 - [x] Feed parity verified against the vendored `nepse_smc` screener: all 300
       non-fund symbols and every `OUTPUT_COLUMNS` field match.
