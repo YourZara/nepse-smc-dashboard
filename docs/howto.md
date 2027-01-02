@@ -150,11 +150,13 @@ compares the score with the following 5-session return.
 - **Observations / scoring dates** — sample size.
 - **Rank IC (mean)** — correlation between score rank and forward return rank;
   positive is better. Also shows how many dates were positive.
-- **Top decile fwd 5d** — average forward return of the highest-scoring 10%.
-- **Edge vs average** — top decile minus all stocks.
-- **Flow / SMC decile** — the same check for each component.
+- **Top 20% cutoff · fwd 5d** — average forward return of pooled symbol-date observations at or above the combined score's 80th percentile. Ties at the cutoff are included, so the group can exceed 20%.
+- **Edge vs average** — the selected group's average minus the average across all pooled observations.
+- **Flow / SMC top 20%** — the same cutoff calculation, separately for each component.
 - **Per scoring date table** — rank IC overall, flow and SMC, plus top-20% and
-  all-stock forward returns.
+  all-stock forward returns, using each date's own cutoff. The pooled summary is not an arithmetic average of those per-date results.
+
+The legacy JSON keys containing `decile` are retained for compatibility; they already held 80th-percentile cutoff results, not 90th-percentile results. No return or scoring calculation changed.
 
 This is an **in-sample sanity check**, not a track record: most of the sample
 uses proxy closes, the 5-day horizons overlap, and the score is a heuristic.
