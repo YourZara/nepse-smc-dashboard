@@ -989,11 +989,12 @@ async function renderBacktest(){
     <div class="stats">
       <div class="stat"><div class="k">Observations</div><div class="v">${fmtInt(s.n_obs)}</div><div class="s">${fmtInt(s.dates)} scoring dates</div></div>
       <div class="stat"><div class="k">Rank IC (mean)</div><div class="v" style="color:${ic>0?"var(--green)":ic<0?"var(--red)":"inherit"}">${isNum(ic)?ic.toFixed(3):"–"}</div><div class="s">${pos}/${total} dates positive</div></div>
-      <div class="stat"><div class="k">Top decile fwd 5d</div><div class="v" style="color:${edge>0?"var(--green)":"var(--red)"}">${isNum(s.top_decile_fwd5_pct)?fmt(s.top_decile_fwd5_pct,2)+"%":"–"}</div><div class="s">all symbols ${isNum(s.all_fwd5_pct)?fmt(s.all_fwd5_pct,2)+"%":"–"}</div></div>
-      <div class="stat"><div class="k">Edge vs average</div><div class="v" style="color:${edge>0?"var(--green)":"var(--red)"}">${isNum(edge)?(edge>0?"+":"")+fmt(edge,2)+"%":"–"}</div><div class="s">top decile minus all</div></div>
-      <div class="stat"><div class="k">Flow / SMC decile</div><div class="v" style="font-size:15px">${isNum(s.flow_decile_fwd5_pct)?fmt(s.flow_decile_fwd5_pct,2):"–"}% / ${isNum(s.smc_decile_fwd5_pct)?fmt(s.smc_decile_fwd5_pct,2):"–"}%</div><div class="s">forward 5d, top decile</div></div>
+      <div class="stat"><div class="k">Top 20% cutoff · fwd 5d</div><div class="v" style="color:${edge>0?"var(--green)":"var(--red)"}">${isNum(s.top_decile_fwd5_pct)?fmt(s.top_decile_fwd5_pct,2)+"%":"–"}</div><div class="s">all observations ${isNum(s.all_fwd5_pct)?fmt(s.all_fwd5_pct,2)+"%":"–"}</div></div>
+      <div class="stat"><div class="k">Edge vs average</div><div class="v" style="color:${edge>0?"var(--green)":"var(--red)"}">${isNum(edge)?(edge>0?"+":"")+fmt(edge,2)+"%":"–"}</div><div class="s">top 20% cutoff minus all</div></div>
+      <div class="stat"><div class="k">Flow / SMC top 20%</div><div class="v" style="font-size:15px">${isNum(s.flow_decile_fwd5_pct)?fmt(s.flow_decile_fwd5_pct,2):"–"}% / ${isNum(s.smc_decile_fwd5_pct)?fmt(s.smc_decile_fwd5_pct,2):"–"}%</div><div class="s">forward 5d, 80th-percentile cutoff</div></div>
       <div class="stat"><div class="k">Horizon</div><div class="v">${s.horizon_days??5}d</div><div class="s">generated ${esc((bt.generated_utc||"").slice(0,10))}</div></div>
     </div>
+    <p class="muted" style="font-size:12px">Summary returns use the 80th percentile of pooled observations for each score (ties included). Per-date returns use that date’s cutoff, so the summary is not an average of the table’s top-group returns.</p>
     <section class="panel">
       <div class="panel-head"><h2>Per scoring date</h2><span class="muted" style="font-size:12px">rank IC vs forward 5-session return</span></div>
       <div class="table-wrap" style="max-height:55vh">

@@ -2,7 +2,9 @@
 
 Computes the score as of several past dates (using only data available up to
 that date) and compares it with the following 5-session return. Reports a
-rank IC (Spearman) and top-decile vs market-average forward return.
+rank IC (Spearman) and 80th-percentile cutoff vs pooled-average forward return.
+Legacy JSON summary keys containing 'decile' retain their existing names;
+the selection uses the 80th percentile, not the 90th percentile, including ties.
 
 Deliberately uses the exact-OHLC subset where possible and states its limits:
 a score designed on 20-day broker persistence is a heuristic until tested.
